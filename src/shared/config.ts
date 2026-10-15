@@ -37,15 +37,62 @@ const configSchema = z.object({
       ),
   ),
   RABBITMQ_URL: serviceUrl(['amqp:', 'amqps:']),
+  RABBITMQ_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  RABBITMQ_PREFIX: z
+    .string()
+    .regex(/^[a-z][a-z0-9_.-]{0,79}$/)
+    .default('task-manager'),
+  RABBITMQ_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .max(30000)
+    .default(5000),
+  RABBITMQ_RETRY_DELAY_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(60000)
+    .default(1000),
+  RABBITMQ_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+  RABBITMQ_RECONNECT_MS: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .max(30000)
+    .default(1000),
+  RABBITMQ_SHUTDOWN_MS: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .max(30000)
+    .default(5000),
   HEALTH_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(5000),
   HEALTH_CACHE_TTL_MS: z.coerce.number().int().min(0).max(30000).default(1000),
   LLM_BASE_URL: z
-    .union([z.literal(''), serviceUrl(['http:', 'https:'])])
+    .union([
+      z.literal(''),
+      serviceUrl(['http:', 'https:']).refine((value) => {
+        if (!URL.canParse(value)) return false;
+        const url = new URL(value);
+        return !url.username && !url.password && !url.search;
+      }),
+    ])
     .default(''),
   LLM_MODEL: z.string().default(''),
   LLM_API_KEY: z.string().default(''),
   LLM_TIMEOUT: z.coerce.number().int().min(100).max(600000).default(60000),
   LLM_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.2),
+  LLM_MAX_TOKENS: z.coerce.number().int().min(1).max(32768).default(512),
+  LLM_MAX_RESPONSE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1024)
+    .max(16777216)
+    .default(1048576),
 });
 
 export type Config = z.infer<typeof configSchema>;

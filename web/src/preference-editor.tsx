@@ -3,6 +3,7 @@ import { Api, preferenceSchema } from './api';
 import type { Category, Preference } from './api';
 import { ErrorNotice, Modal, Options, preferenceTypes, useAction } from './ui';
 import { minuteTime, timeMinute } from './time';
+import { TimeField } from './time-field';
 
 export function PreferenceEditor({
   api,
@@ -129,29 +130,18 @@ export function PreferenceEditor({
                 </div>
               </fieldset>
               <div className="form-row">
-                <label>
-                  Início
-                  <input
-                    required
-                    type="time"
-                    value={start}
-                    onChange={(event) => setStart(event.target.value)}
-                  />
-                </label>
-                <label>
-                  Fim
-                  <input
-                    required
-                    pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00"
-                    title="HH:MM, de 00:00 a 24:00"
-                    value={end}
-                    onChange={(event) => setEnd(event.target.value)}
-                  />
-                </label>
+                <TimeField label="Início" value={start} onChange={setStart} />
+                <TimeField
+                  label="Fim"
+                  value={end}
+                  onChange={setEnd}
+                  allowEndOfDay
+                />
               </div>
               <p className="hint">
-                Horários locais do seu fuso. Para intervalos que atravessam a
-                meia-noite, cadastre duas preferências.
+                Formato de 24 horas, no seu fuso. Fim às 24:00 indica o final do
+                dia. Para intervalos que atravessam a meia-noite, cadastre duas
+                preferências.
               </p>
             </>
           )}

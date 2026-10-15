@@ -4,13 +4,13 @@ Projeto de TCC: sistema que recomenda reorganizações de tarefas com um LLM e e
 
 ## Estado atual
 
-Fase 3: interface React/Vite para tarefas, categorias e preferências, servida pela aplicação Node.js/TypeScript. A API mantém persistência Prisma/PostgreSQL, controle de versão, conflitos de horário e isolamento por usuário. Bun gerencia dependências e comandos; `bun.lock` fixa a instalação. Health checks de PostgreSQL, Redis/Dragonfly e RabbitMQ permanecem disponíveis.
+Fase 5: LlmProvider isolado para llama.cpp, com health check, informação de modelo, saída estruturada validada, timeout, cancelamento e métricas. O transporte RabbitMQ mantém publicação confirmada, consumer interno, retry limitado, fila de falhas e reconexão. A interface React/Vite para tarefas, categorias e preferências é servida pela aplicação TypeScript executada com Bun. A API mantém persistência Prisma/PostgreSQL, controle de versão, conflitos de horário e isolamento por usuário. Bun gerencia dependências e comandos; `bun.lock` fixa a instalação. Health checks de PostgreSQL, Redis/Dragonfly e RabbitMQ permanecem disponíveis.
 
-Conforme orientação do usuário, a aplicação utiliza os serviços externos do `.env`, sem Docker Compose. Decisões e evidências estão no [dev.md](dev.md). Consumer, integração llama.cpp e geração de recomendações pertencem às próximas fases. Laya está previsto como extensão posterior no [PLAN.md](PLAN.md).
+Conforme orientação do usuário, a aplicação utiliza os serviços externos do `.env`, sem Docker Compose. Decisões e evidências estão no [dev.md](dev.md). O consumer foi implementado e testado; sua ativação para recomendações depende do motor da Fase 6. O provider llama.cpp foi implementado; o motor de recomendações pertence à Fase 6. Consulte [llama.cpp — Fase 5](docs/llm-phase5.md). Consulte [RabbitMQ — Fase 4](docs/rabbitmq-phase4.md). Laya está previsto como extensão posterior no [PLAN.md](PLAN.md).
 
 ## Executar
 
-Requisitos: Bun 1.3.14 e Node.js 24 ou 26. O Bun é o gerenciador de pacotes e comandos; os scripts executam a aplicação e os testes em Node.js, preservando a stack do projeto. Histórico validado com Node.js 26.5.0; a Fase 3 foi verificada com Node.js 24.22.0 portátil e Bun 1.4.2.
+Requisito para os scripts atuais: Bun 1.4.2 ou superior (packageManager fixado em 1.4.2). Por solicitação posterior do usuário, Bun executa a aplicação, testes, Prisma e ferramentas; TypeScript roda nativamente, sem precisar do Node no PATH. Essa mudança de runtime está registrada no dev.md; o histórico das fases anteriores permanece validado com Node.js 24/26. As APIs Node utilizadas continuam no código e há suporte ao runner Node nos subprocessos de teste quando escolhido manualmente.
 
 ```sh
 bun install --frozen-lockfile
@@ -18,7 +18,7 @@ bun run db:migrate
 bun run dev
 ```
 
-Com o `.env` preenchido, a API inicia em `http://127.0.0.1:3000`. O Node carrega o arquivo; variáveis já definidas no ambiente têm precedência. Não substituir o `.env` existente ao atualizar o projeto.
+Com o `.env` preenchido, a API inicia em `http://127.0.0.1:3000`. O Bun carrega o .env nativamente; variáveis já definidas no ambiente têm precedência. Não substituir o `.env` existente ao atualizar o projeto.
 
 `db:migrate` aplica somente migrations pendentes ao schema `DATABASE_SCHEMA` (padrão `task_manager`). Não executar reset/db push no banco fornecido. O servidor não aplica migrations no bootstrap. `dev` e `build` geram o Prisma Client, que não é versionado.
 
@@ -50,33 +50,39 @@ bun run infra:check
 bun run test:integration
 ```
 
-`check` gera o Prisma Client e executa TypeScript, ESLint, Prettier, testes unitários e build. Os testes unitários não usam os serviços do `.env`. `infra:check` imprime um diagnóstico seguro e termina com código 1 em caso de falha. `test:integration` usa health checks reais, sockets TCP locais e **um schema PostgreSQL temporário exclusivo** para migrations, CRUD e concorrência; apenas esse schema de teste é removido ao final. Precisa de acesso aos serviços e permissão para criar/remover schemas. Não insere fixtures nas tabelas de tarefas da aplicação.
+`check` gera o Prisma Client e executa TypeScript, ESLint, Prettier, testes unitários e build. Os testes unitários não usam os serviços do `.env`. `infra:check` imprime um diagnóstico seguro e termina com código 1 em caso de falha. `test:integration` usa health checks reais, sockets TCP locais e **um schema PostgreSQL temporário exclusivo** para migrations, CRUD e concorrência; apenas esse schema de teste é removido ao final. Também executa cenários RabbitMQ em duas filas e duas exchanges temporárias com prefixo exclusivo phase4-test-<UUID>, removidas ao final. Precisa de acesso aos serviços e permissões para esses recursos e para criar/remover schemas. Não insere fixtures nas tabelas de tarefas da aplicação.
 
 Comandos individuais: `bun run typecheck`, `bun run lint`, `bun run format:check`, `bun run format` e `bun run test`. O formatador exclui AGENTS.md, PLAN.md e o histórico dev.md para preservá-los.
 
 ## Arquitetura proposta
 
-Monólito modular Node.js/TypeScript estrito, Fastify e Zod, com Prisma e adaptador `pg` para persistência. Consultas e transações ficam nos repositórios/infraestrutura; serviços aplicam regras de negócio; rotas validam e delegam. O health check PostgreSQL mantém uma conexão diagnóstica curta separada do pool do ORM. React/TypeScript/Vite é compilado e servido pelo mesmo processo Node.js. O futuro consumer RabbitMQ iniciará nesse processo; não haverá worker separado. PostgreSQL, Redis/Dragonfly, RabbitMQ e llama.cpp são infraestrutura externa.
+Monólito modular TypeScript estrito, Fastify e Zod, com Prisma e adaptador `pg` para persistência. O runtime dos scripts atuais é Bun, conforme a decisão posterior registrada no dev.md. Consultas e transações ficam nos repositórios/infraestrutura; serviços aplicam regras de negócio; rotas validam e delegam. O health check PostgreSQL mantém uma conexão diagnóstica curta separada do pool do ORM. React/TypeScript/Vite é compilado e servido pelo mesmo processo da aplicação. O build fixa NODE_ENV=production para não herdar development do .env. O transporte e seu consumer RabbitMQ pertencem a esse processo; não existe worker separado. PostgreSQL, Redis/Dragonfly, RabbitMQ e llama.cpp são infraestrutura externa.
 
 Veja [a proposta técnica](docs/architecture.md), [o modelo de dados](docs/data-model.md) e os [diagramas](docs/diagrams/architecture.mmd).
 
 ## Configuração
 
-O `.env` local contém as conexões fornecidas pelo usuário e está coberto pelo `.gitignore`. Para outro ambiente, copiar `.env.example` para `.env` e preencher os valores. Nunca copiar credenciais para documentação ou commits. Não há repositório Git inicializado nesta etapa.
+O `.env` local contém as conexões fornecidas pelo usuário e está coberto pelo `.gitignore`. Para outro ambiente, copiar `.env.example` para `.env` e preencher os valores. Nunca copiar credenciais para documentação ou commits. O repositório Git está inicializado; credenciais e artefatos locais permanecem ignorados.
 
 - `DATABASE_URL`: conexão PostgreSQL.
 - `DATABASE_SCHEMA`: namespace exclusivo da aplicação, padrão `task_manager`; usado pelo ORM e migrations, prevalecendo sobre um parâmetro schema na URL.
 - `REDIS_URL`: conexão Redis compatível com Dragonfly.
-- `RABBITMQ_URL`: conexão AMQP, com usuário, senha, host, porta e virtual host. O virtual host inicial assumido é `/` (codificado `%2F`).
+- `RABBITMQ_URL`: conexão AMQP, com usuário, senha, host, porta e virtual host. O virtual host inicial assumido é `/` (codificado `%2F`). Configurações do transporte (ativação, prefixo, tentativas e prazos) estão em `.env.example` e [docs/rabbitmq-phase4.md](docs/rabbitmq-phase4.md). O bootstrap declara filas/exchanges duráveis, sem consumir recomendações até existir o handler de negócio.
 - `HOST` e `PORT`: interface e porta HTTP, inicialmente `127.0.0.1:3000`; não são o endereço do RabbitMQ.
 - `LOG_LEVEL`: nível de logs estruturados, inicialmente `info`.
 - `HEALTH_TIMEOUT_MS`: limite de cada verificação, inicialmente 5000 ms.
 - `HEALTH_CACHE_TTL_MS`: validade do diagnóstico em memória, inicialmente 1000 ms; 0 desativa o cache.
-- `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`: preencher conforme o llama-server real. Endereço e modelo ainda não foram fornecidos.
-- `LLM_TIMEOUT`: milissegundos; `LLM_TEMPERATURE`: parâmetro inicial proposto, ainda não avaliado.
+- `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`: configurar conforme o llama-server real; o modelo deve coincidir com um ID anunciado por `/v1/models`. O diagnóstico rejeita divergências sem escolher outro modelo automaticamente.
+- `LLM_TIMEOUT`: prazo HTTP em milissegundos, incluindo o corpo; `LLM_TEMPERATURE`: temperatura configurada, sem avaliação experimental nesta etapa. `LLM_MAX_TOKENS` limita geração e `LLM_MAX_RESPONSE_BYTES` limita a leitura da resposta. Execute `bun run llm:check` para saúde/modelo ou `bun run llm:check --generate` para uma inferência mínima de conectividade, sem dados pessoais.
 
 A porta 5672 atende AMQP sem TLS por padrão; 15672 atende administração HTTP. O HTTPS configurado no proxy do painel não configura TLS AMQP automaticamente. Referência: [RabbitMQ Networking](https://www.rabbitmq.com/docs/networking). O host e o virtual host configurados no `.env` foram validados com autenticação nesta fase.
 
+## Incremento atual da Fase 6
+
+Implementados o RecommendationContextBuilder, o prompt task-recommendation-v1 e o contrato estrutural de propostas. O contexto consulta tarefas por proprietário e intervalo explícito (até 14 dias), aplica limites de dados e seleciona preferências relevantes. Essas peças ainda não estão conectadas a endpoints ou ao consumer: faltam validação semântica completa, persistência/outbox e aplicação transacional com confirmação. A reorganização permanece indisponível na interface.
+
+Os horários de preferências usam seletores de horas/minutos em formato de 24 horas, incluindo fim de janela às 24:00; não dependem do formato regional AM/PM do navegador.
+
 ## Próxima fase
 
-Fase 4: conexão funcional RabbitMQ, producer e consumer internos, retry e tratamento de erros. Redis será usado funcionalmente para cache, rate limiting e idempotência nas fases correspondentes; por enquanto existe somente o diagnóstico de conexão. Endereço e modelo llama.cpp continuam pendentes para a Fase 5. A validação da Fase 3 usou configuração fictícia e API simulada local: nesta rodada não foram testados serviços externos nem persistência real através do navegador.
+Fase 6: motor de recomendações, contexto selecionado, prompt de tarefas versionado, schemas, persistência/outbox, interface de decisão e aplicação somente após confirmação. Redis será usado funcionalmente para cache, rate limiting e idempotência nas fases correspondentes; por enquanto existe somente o diagnóstico de conexão. A validação real do provider depende de configuração compatível com o modelo anunciado pelo servidor. A Fase 4 foi validada com RabbitMQ real em namespace temporário e com a suíte de integração existente. A geração de recomendações e sua persistência/outbox continuam previstas para a Fase 6.

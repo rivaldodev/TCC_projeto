@@ -4,6 +4,7 @@ import { ConfigurationError, readConfig } from '../shared/config.js';
 import { buildApp } from './app.js';
 import { createDatabase } from '../infrastructure/database/client.js';
 import { registerCore } from './core.js';
+import { registerMessaging } from './messaging.js';
 
 async function main() {
   const config = readConfig(process.env);
@@ -13,16 +14,20 @@ async function main() {
   );
   app.addHook('onClose', () => database.$disconnect());
   registerCore(app, database, config.DATABASE_SCHEMA);
+  registerMessaging(app, config);
   registerFrontend(app, config.NODE_ENV === 'development');
   let stopping = false;
   const shutdown = (signal: string) => {
     if (stopping) return;
     stopping = true;
     app.log.info({ event: 'shutdown_started', signal });
-    const deadline = setTimeout(() => {
-      app.log.error({ event: 'shutdown_timeout' });
-      process.exit(1);
-    }, config.HEALTH_TIMEOUT_MS + 2000);
+    const deadline = setTimeout(
+      () => {
+        app.log.error({ event: 'shutdown_timeout' });
+        process.exit(1);
+      },
+      Math.max(config.HEALTH_TIMEOUT_MS, config.RABBITMQ_SHUTDOWN_MS) + 2000,
+    );
     deadline.unref();
     void app
       .close()

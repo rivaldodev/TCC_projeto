@@ -14,8 +14,7 @@ export async function integrityCases(t: TestContext, context: CoreApi) {
       const { stdout } = await promisify(execFile)(
         process.execPath,
         [
-          '--import',
-          'tsx',
+          ...(process.versions.bun ? [] : ['--import', 'tsx']),
           'scripts/create-user.ts',
           '--name',
           'CLI fixture',
