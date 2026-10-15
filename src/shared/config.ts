@@ -1,0 +1,68 @@
+import { z } from 'zod';
+
+function serviceUrl(protocols: string[]) {
+  return z
+    .string()
+    .url()
+    .refine((value) => {
+      if (!URL.canParse(value)) return false;
+      const url = new URL(value);
+      return (
+        protocols.includes(url.protocol) && Boolean(url.hostname) && !url.hash
+      );
+    });
+}
+
+const configSchema = z.object({
+  NODE_ENV: z
+    .enum(['development', 'test', 'production'])
+    .default('development'),
+  HOST: z.string().trim().min(1).default('127.0.0.1'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+    .default('info'),
+  DATABASE_URL: serviceUrl(['postgres:', 'postgresql:']),
+  DATABASE_SCHEMA: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{0,62}$/)
+    .default('task_manager'),
+  REDIS_URL: serviceUrl(['redis:', 'rediss:']).pipe(
+    z
+      .string()
+      .refine(
+        (value) =>
+          /^\/(\d+)?$/.test(new URL(value).pathname) ||
+          new URL(value).pathname === '',
+      ),
+  ),
+  RABBITMQ_URL: serviceUrl(['amqp:', 'amqps:']),
+  HEALTH_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(5000),
+  HEALTH_CACHE_TTL_MS: z.coerce.number().int().min(0).max(30000).default(1000),
+  LLM_BASE_URL: z
+    .union([z.literal(''), serviceUrl(['http:', 'https:'])])
+    .default(''),
+  LLM_MODEL: z.string().default(''),
+  LLM_API_KEY: z.string().default(''),
+  LLM_TIMEOUT: z.coerce.number().int().min(100).max(600000).default(60000),
+  LLM_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.2),
+});
+
+export type Config = z.infer<typeof configSchema>;
+
+export class ConfigurationError extends Error {
+  constructor(readonly fields: string[]) {
+    super(`Configuração inválida: ${fields.join(', ')}`);
+    this.name = 'ConfigurationError';
+  }
+}
+
+export function readConfig(environment: NodeJS.ProcessEnv): Config {
+  const result = configSchema.safeParse(environment);
+  if (!result.success) {
+    throw new ConfigurationError([
+      ...new Set(result.error.issues.map((issue) => String(issue.path[0]))),
+    ]);
+  }
+  return result.data;
+}

@@ -1,0 +1,58 @@
+{
+  "name": "adaptive-task-manager",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "bun@1.3.14",
+  "type": "module",
+  "description": "Monólito modular para gerenciamento adaptativo de tarefas pessoais — TCC",
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "scripts": {
+    "dev": "bun run db:generate && node --env-file-if-exists=.env --import tsx --watch src/server/main.ts",
+    "build": "bun run db:generate && tsc -p tsconfig.build.json && vite build --config web/vite.config.ts",
+    "start": "node --env-file-if-exists=.env dist/server/main.js",
+    "typecheck": "tsc --noEmit && tsc -p web/tsconfig.json",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --import tsx --test tests/unit/*.test.ts",
+    "test:integration": "bun run db:generate && node --env-file-if-exists=.env --import tsx --test tests/integration/*.test.ts",
+    "check": "bun run db:generate && bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build",
+    "infra:check": "node --env-file-if-exists=.env --import tsx scripts/check-infrastructure.ts",
+    "db:generate": "node --env-file-if-exists=.env node_modules/prisma/build/index.js generate",
+    "db:validate": "node --env-file-if-exists=.env node_modules/prisma/build/index.js validate",
+    "db:migrate": "node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate deploy",
+    "db:status": "node --env-file-if-exists=.env node_modules/prisma/build/index.js migrate status",
+    "user:create": "node --env-file-if-exists=.env --import tsx scripts/create-user.ts"
+  },
+  "dependencies": {
+    "@fastify/middie": "9.3.4",
+    "@fastify/static": "10.1.3",
+    "@js-temporal/polyfill": "0.5.1",
+    "@prisma/adapter-pg": "7.10.0",
+    "@prisma/client": "7.10.0",
+    "amqplib": "2.0.1",
+    "fastify": "5.12.3",
+    "ioredis": "6.0.0",
+    "pg": "8.23.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "zod": "4.5.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.13.3",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@vitejs/plugin-react": "6.1.1",
+    "eslint": "10.10.0",
+    "prettier": "3.9.6",
+    "prisma": "7.10.0",
+    "tsx": "4.23.13",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.69.0",
+    "vite": "8.2.2"
+  }
+}

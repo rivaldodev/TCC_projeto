@@ -1,0 +1,17 @@
+node_modules/
+.npm-cache/
+.bun-cache/
+.local-tools/
+dist/
+src/generated/
+.local-user.json
+coverage/
+package-lock.json
+.env
+.env.*
+AGENTS.md
+PLAN.md
+dev.md
+docs/architecture.md
+docs/data-model.md
+docs/diagrams/

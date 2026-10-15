@@ -1,0 +1,107 @@
+generator client {
+  provider = "prisma-client"
+  output = "../src/generated/prisma"
+  moduleFormat = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ScheduleFlexibility {
+  FLEXIBLE
+  FIXED
+}
+
+enum PreferenceType {
+  PREFERRED_WINDOW
+  AVOID_WINDOW
+  MINIMUM_GAP
+  PRIORITY_CATEGORY
+  KEEP_ORIGINAL_TIME
+  ADDITIONAL_CONSTRAINT
+}
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  name String @db.VarChar(100)
+  timezone String @db.VarChar(100)
+  apiTokenHash String @unique @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  tasks Task[]
+  categories Category[]
+  preferences UserPreference[]
+}
+
+model Category {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  name String @db.VarChar(80)
+  nameKey String @db.VarChar(160)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tasks Task[]
+  preferences UserPreference[]
+  @@unique([userId, nameKey])
+  @@unique([id, userId])
+}
+
+model Task {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  categoryId String? @db.Uuid
+  title String @db.VarChar(200)
+  description String @default("") @db.VarChar(5000)
+  notes String @default("") @db.VarChar(2000)
+  status TaskStatus @default(PENDING)
+  priority TaskPriority @default(MEDIUM)
+  scheduledAt DateTime? @db.Timestamptz(3)
+  endsAt DateTime? @db.Timestamptz(3)
+  durationMinutes Int
+  deadline DateTime? @db.Timestamptz(3)
+  flexibility ScheduleFlexibility @default(FLEXIBLE)
+  canReschedule Boolean @default(true)
+  version Int @default(1)
+  deletedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  category Category? @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Restrict)
+  @@index([userId, deletedAt, status, scheduledAt])
+  @@index([categoryId, userId])
+}
+
+model UserPreference {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  categoryId String? @db.Uuid
+  type PreferenceType
+  daysOfWeek Int[] @default([])
+  startMinute Int?
+  endMinute Int?
+  minimumGapMinutes Int?
+  enabled Boolean @default(true)
+  constraintText String? @db.VarChar(2000)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  category Category? @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Restrict)
+  @@index([userId, type])
+  @@index([categoryId, userId])
+}
