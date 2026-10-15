@@ -79,7 +79,7 @@ A porta 5672 atende AMQP sem TLS por padrão; 15672 atende administração HTTP.
 
 ## Incremento atual da Fase 6
 
-Implementados o RecommendationContextBuilder, o prompt task-recommendation-v1 e o contrato estrutural de propostas. O contexto consulta tarefas por proprietário e intervalo explícito (até 14 dias), aplica limites de dados e seleciona preferências relevantes. Essas peças ainda não estão conectadas a endpoints ou ao consumer: faltam validação semântica completa, persistência/outbox e aplicação transacional com confirmação. A reorganização permanece indisponível na interface.
+Implementados o RecommendationContextBuilder, o prompt task-recommendation-v1 e o contrato estrutural de propostas. O contexto consulta tarefas por proprietário e intervalo explícito (até 14 dias), aplica limites de dados e seleciona preferências relevantes. O validador semântico e o serviço de geração já estão implementados e testados: a agenda e as preferências atuais são relidas após a inferência antes de aceitar uma proposta. São verificados IDs, versões, horários, prazos, conflitos e restrições estruturadas; texto livre não verificável impede ações. Essas peças ainda não estão conectadas a endpoints ou ao consumer: faltam persistência/outbox e aplicação transacional com confirmação. O modelo previsto antes das migrations está em [docs/data-model-phase6.md](docs/data-model-phase6.md). A reorganização permanece indisponível na interface.
 
 Os horários de preferências usam seletores de horas/minutos em formato de 24 horas, incluindo fim de janela às 24:00; não dependem do formato regional AM/PM do navegador.
 

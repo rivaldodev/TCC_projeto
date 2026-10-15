@@ -1,0 +1,27 @@
+import type { TaskRecord } from '../../tasks/domain/task.js';
+import type { PreferenceFields } from '../../preferences/domain/preference.js';
+
+export interface ContextTask {
+  id: string;
+  title: string;
+  categoryId: string | null;
+  status: TaskRecord['status'];
+  priority: TaskRecord['priority'];
+  scheduledAt: string | null;
+  endsAt: string | null;
+  durationMinutes: number;
+  deadline: string | null;
+  flexibility: TaskRecord['flexibility'];
+  canReschedule: boolean;
+  version: number;
+}
+
+export interface RecommendationContext {
+  version: 1;
+  timezone: string;
+  horizon: { from: string; to: string };
+  affectedTaskId: string;
+  tasks: ContextTask[];
+  preferences: PreferenceFields[];
+  additionalContext: string;
+}

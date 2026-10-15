@@ -2,8 +2,9 @@ import { z } from 'zod';
 import type { TaskRepository } from '../../tasks/application/task-repository.js';
 import { occupiesAgenda, type TaskRecord } from '../../tasks/domain/task.js';
 import type { PreferenceRepository } from '../../preferences/application/preference-service.js';
-import type { PreferenceFields } from '../../preferences/domain/preference.js';
 import { ApplicationError } from '../../../shared/application-error.js';
+import type { ContextTask, RecommendationContext } from '../domain/context.js';
+export type { ContextTask, RecommendationContext } from '../domain/context.js';
 
 const inputSchema = z
   .strictObject({
@@ -19,30 +20,6 @@ const inputSchema = z
       value.to > value.from &&
       value.to.getTime() - value.from.getTime() <= 14 * 86400000,
   );
-export interface ContextTask {
-  id: string;
-  title: string;
-  categoryId: string | null;
-  status: TaskRecord['status'];
-  priority: TaskRecord['priority'];
-  scheduledAt: string | null;
-  endsAt: string | null;
-  durationMinutes: number;
-  deadline: string | null;
-  flexibility: TaskRecord['flexibility'];
-  canReschedule: boolean;
-  version: number;
-}
-export interface RecommendationContext {
-  version: 1;
-  timezone: string;
-  horizon: { from: string; to: string };
-  affectedTaskId: string;
-  tasks: ContextTask[];
-  preferences: PreferenceFields[];
-  additionalContext: string;
-}
-
 export class RecommendationContextBuilder {
   constructor(
     private readonly tasks: Pick<TaskRepository, 'find' | 'list'>,
