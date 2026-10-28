@@ -16,11 +16,13 @@ export async function createCoreDatabase() {
   )
     throw new Error('Unsafe integration schema');
   const config = { ...original, DATABASE_SCHEMA: schema };
-  const admin = new Client({
+  const adminSettings = {
     connectionString: config.DATABASE_URL,
     connectionTimeoutMillis: 5000,
-  });
+  };
+  const admin = new Client(adminSettings);
   await admin.connect();
+  let adminClosed = false;
   let created = false;
   const db = createDatabase(config, () =>
     process.stderr.write('TEST_DATABASE_CONNECTION_ERROR\n'),
@@ -35,14 +37,25 @@ export async function createCoreDatabase() {
   async function close() {
     await db.$disconnect();
     try {
-      if (created) await admin.query(`DROP SCHEMA "${schema}" CASCADE`);
+      if (created) {
+        const cleanup = new Client(adminSettings);
+        await cleanup.connect();
+        try {
+          await cleanup.query(`DROP SCHEMA "${schema}" CASCADE`);
+          created = false;
+        } finally {
+          await cleanup.end();
+        }
+      }
     } finally {
-      await admin.end();
+      if (!adminClosed) await admin.end();
     }
   }
   try {
     await admin.query(`CREATE SCHEMA "${schema}"`);
     created = true;
+    await admin.end();
+    adminClosed = true;
     await migrate();
     return { db, config, migrate, close };
   } catch {

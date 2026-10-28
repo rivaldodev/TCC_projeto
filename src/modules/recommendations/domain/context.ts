@@ -17,6 +17,7 @@ export interface ContextTask {
 }
 
 export interface RecommendationContext {
+  unavailable?: { from: string; to: string }[];
   version: 1;
   timezone: string;
   horizon: { from: string; to: string };

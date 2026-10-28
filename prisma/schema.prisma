@@ -46,6 +46,7 @@ model User {
   tasks Task[]
   categories Category[]
   preferences UserPreference[]
+  recommendationRequests RecommendationRequest[]
 }
 
 model Category {
@@ -83,8 +84,120 @@ model Task {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
   category Category? @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Restrict)
+  recommendationRequests RecommendationRequest[]
+  @@unique([id, userId])
   @@index([userId, deletedAt, status, scheduledAt])
   @@index([categoryId, userId])
+}
+
+enum RecommendationRequestStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum RecommendationDecisionType {
+  ACCEPTED
+  REJECTED
+}
+
+model RecommendationRequest {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  affectedTaskId String @db.Uuid
+  status RecommendationRequestStatus @default(PENDING)
+  horizonFrom DateTime @db.Timestamptz(3)
+  horizonTo DateTime @db.Timestamptz(3)
+  unavailable Json @default("[]") @db.JsonB
+  additionalContext String @default("") @db.VarChar(2000)
+  idempotencyKey String @db.VarChar(128)
+  inputHash String @db.Char(64)
+  attempts Int @default(0)
+  processingToken String? @db.Uuid
+  processingLeaseUntil DateTime? @db.Timestamptz(3)
+  errorCode String? @db.VarChar(100)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  affectedTask Task @relation(fields: [affectedTaskId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
+  outbox RecommendationOutbox?
+  recommendation Recommendation?
+  interactions LlmInteraction[]
+  @@unique([id, userId])
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt, id])
+  @@index([affectedTaskId, userId])
+  @@index([status, processingLeaseUntil])
+}
+
+model RecommendationOutbox {
+  requestId String @id @db.Uuid
+  availableAt DateTime @default(now()) @db.Timestamptz(3)
+  claimToken String? @db.Uuid
+  leaseUntil DateTime? @db.Timestamptz(3)
+  attempts Int @default(0)
+  publishedAt DateTime? @db.Timestamptz(3)
+  errorCode String? @db.VarChar(100)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  request RecommendationRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@index([publishedAt, availableAt, leaseUntil])
+}
+
+model Recommendation {
+  id String @id @default(uuid()) @db.Uuid
+  requestId String @unique @db.Uuid
+  userId String @db.Uuid
+  contextSnapshot Json @db.JsonB
+  proposal Json @db.JsonB
+  validatedActions Json @db.JsonB
+  validationVersion String @db.VarChar(100)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  request RecommendationRequest @relation(fields: [requestId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
+  decision RecommendationDecision?
+  @@unique([id, userId])
+  @@unique([requestId, userId])
+  @@index([userId, createdAt, id])
+}
+
+model RecommendationDecision {
+  recommendationId String @id @db.Uuid
+  userId String @db.Uuid
+  decision RecommendationDecisionType
+  confirmed Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  recommendation Recommendation @relation(fields: [recommendationId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([recommendationId, userId])
+  @@index([userId, createdAt])
+}
+
+model LlmInteraction {
+  id String @id @default(uuid()) @db.Uuid
+  requestId String @db.Uuid
+  userId String @db.Uuid
+  attempt Int
+  model String @db.VarChar(200)
+  modelVersion Json? @db.JsonB
+  promptVersion String @db.VarChar(100)
+  validationVersion String @db.VarChar(100)
+  parameters Json @db.JsonB
+  runtime String @db.VarChar(100)
+  hardware Json? @db.JsonB
+  input Json @db.JsonB
+  output Json? @db.JsonB
+  structurallyValid Boolean?
+  semanticallyValid Boolean?
+  latencyMs Int?
+  promptTokens Int?
+  completionTokens Int?
+  errorCode String? @db.VarChar(100)
+  startedAt DateTime @default(now()) @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+  request RecommendationRequest @relation(fields: [requestId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([requestId, attempt])
+  @@index([requestId, userId])
+  @@index([userId, startedAt, id])
 }
 
 model UserPreference {

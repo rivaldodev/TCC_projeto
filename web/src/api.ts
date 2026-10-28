@@ -59,6 +59,56 @@ const messages: Record<string, string> = {
   CONCURRENT_CHANGE:
     'Houve uma alteração simultânea. Atualize os dados e tente novamente.',
   CATEGORY_CHANGED: 'A categoria mudou. Atualize os dados.',
+  RECOMMENDATION_RATE_LIMIT:
+    'O limite de solicitações foi atingido. Aguarde antes de tentar novamente.',
+  RATE_LIMITED:
+    'O limite de solicitações foi atingido. Aguarde antes de tentar novamente.',
+  RATE_LIMIT_UNAVAILABLE:
+    'Não foi possível verificar o limite de solicitações. Tente novamente mais tarde.',
+  RECOMMENDATION_RATE_UNAVAILABLE:
+    'Não foi possível verificar o limite de solicitações. Tente novamente mais tarde.',
+  RECOMMENDATION_NOT_FOUND: 'A recomendação não está mais disponível.',
+  RECOMMENDATION_REQUEST_NOT_FOUND: 'A solicitação não está mais disponível.',
+  IDEMPOTENCY_CONFLICT:
+    'Esta solicitação já foi enviada com outros dados. Abra uma nova solicitação.',
+  RECOMMENDATION_DECISION_CONFLICT:
+    'Esta recomendação já recebeu outra decisão. Atualize o estado.',
+  RECOMMENDATION_CONFIRMATION_REQUIRED:
+    'Confirme explicitamente as alterações antes de aplicar a recomendação.',
+  EXPLICIT_CONFIRMATION_REQUIRED:
+    'Confirme explicitamente as alterações antes de aplicar a recomendação.',
+  DECISION_CONFLICT:
+    'Esta recomendação já recebeu outra decisão. Atualize o estado.',
+  RECOMMENDATION_NOT_COMPLETED:
+    'A recomendação ainda não está concluída. Atualize o estado.',
+  RECOMMENDATION_INVALID_STORED_DATA:
+    'Não foi possível validar os dados desta recomendação. Nenhuma alteração foi aplicada.',
+  RECOMMENDATION_STALE_TASK:
+    'Uma tarefa mudou após a geração. Nenhuma alteração foi aplicada. Solicite uma nova recomendação.',
+  RECOMMENDATION_STALE_TIMEZONE:
+    'O fuso do usuário mudou. Solicite uma nova recomendação.',
+  RECOMMENDATION_CONFLICT:
+    'A agenda atual conflita com a proposta. Nenhuma alteração foi aplicada.',
+  RECOMMENDATION_UNVERIFIED_TEXT:
+    'O texto livre não pode ser verificado. Use indisponibilidades estruturadas para solicitar alterações.',
+  RECOMMENDATION_OUTSIDE_HORIZON:
+    'O horário proposto está no passado ou fora do período solicitado. Solicite uma nova recomendação.',
+  RECOMMENDATION_MINIMUM_GAP:
+    'A proposta não respeita o intervalo mínimo entre tarefas. Nenhuma alteração foi aplicada.',
+  RECOMMENDATION_AVOID_WINDOW:
+    'A proposta coincide com um horário a evitar. Nenhuma alteração foi aplicada.',
+  RECOMMENDATION_KEEP_ORIGINAL:
+    'Uma preferência exige manter o horário original da tarefa.',
+  RECOMMENDATION_INCOMPLETE_AGENDA:
+    'A agenda excede os limites para uma verificação completa.',
+  RECOMMENDATION_AGENDA_LIMIT:
+    'Há tarefas demais para verificar a proposta com segurança.',
+  RECOMMENDATION_PREFERENCE_LIMIT:
+    'Há preferências demais para verificar a proposta com segurança.',
+  RECOMMENDATION_DEADLINE:
+    'A proposta ultrapassa o prazo de uma tarefa. Nenhuma alteração foi aplicada.',
+  RECOMMENDATION_UNAVAILABLE:
+    'A proposta coincide com uma indisponibilidade informada.',
 };
 export class Api {
   constructor(
@@ -92,6 +142,15 @@ export class Api {
     }
     if (response.status === 401) this.onUnauthorized();
     if (!response.ok) {
+      const retryAfter = Number(response.headers.get('Retry-After'));
+      if (
+        response.status === 429 &&
+        Number.isSafeInteger(retryAfter) &&
+        retryAfter > 0
+      )
+        throw new Error(
+          `O limite de solicitações foi atingido. Aguarde ${retryAfter} segundos antes de tentar novamente.`,
+        );
       const parsed = z
         .object({ error: z.string() })
         .safeParse(await response.json().catch(() => null));

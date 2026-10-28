@@ -13,6 +13,7 @@ import {
   useAction,
 } from './ui';
 import { TaskEditor } from './task-editor';
+import { Reorganization } from './reorganization';
 
 export function Tasks({
   api,
@@ -343,38 +344,13 @@ export function Tasks({
         />
       )}
       {reorganize && (
-        <Modal title="Reorganizar tarefa" close={() => setReorganize(null)}>
-          <h3>{reorganize.title}</h3>
-          <label>
-            O que impede a realização?
-            <textarea
-              rows={4}
-              maxLength={2000}
-              placeholder="Descreva o impedimento e os horários disponíveis."
-            />
-          </label>
-          <div className="notice">
-            <strong>Reorganização ainda indisponível</strong>
-            <p>
-              A geração de recomendações estará disponível em uma próxima etapa.
-              Este texto não será enviado nem salvo.
-            </p>
-            <p>Qualquer alteração sugerida dependerá da sua confirmação.</p>
-          </div>
-          <footer>
-            <button
-              onClick={() => {
-                setEditor({ task: reorganize });
-                setReorganize(null);
-              }}
-            >
-              Editar tarefa manualmente
-            </button>
-            <button className="primary" disabled>
-              Solicitar recomendação
-            </button>
-          </footer>
-        </Modal>
+        <Reorganization
+          api={api}
+          task={reorganize}
+          zone={zone}
+          close={() => setReorganize(null)}
+          saved={refresh}
+        />
       )}
     </>
   );

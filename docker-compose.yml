@@ -1,0 +1,121 @@
+# Implantação no Coolify: aplicação + Gemma 4 (geração) + LAYA (decisões tipadas).
+# Os serviços ficam apenas na rede Docker externa 'coolify'; não publicam portas.
+# A aplicação alcança o llama.cpp pela rede interna, sem o proxy HTTPS que encerrava
+# conexões longas (dev.md, 27/10/2026). PostgreSQL, Redis e RabbitMQ continuam externos.
+# LAYA_IMAGE pode ser fixada em uma tag/digest validado em seu registry.
+services:
+  app_TCC:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: '3000'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      HEALTH_TIMEOUT_MS: ${HEALTH_TIMEOUT_MS:-5000}
+      HEALTH_CACHE_TTL_MS: ${HEALTH_CACHE_TTL_MS:-1000}
+      DATABASE_URL: ${DATABASE_URL:?}
+      DATABASE_SCHEMA: ${DATABASE_SCHEMA:-task_manager}
+      REDIS_URL: ${REDIS_URL:?}
+      RABBITMQ_URL: ${RABBITMQ_URL:?}
+      RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-true}
+      RABBITMQ_PREFIX: ${RABBITMQ_PREFIX:-task-manager}
+      RABBITMQ_TIMEOUT_MS: ${RABBITMQ_TIMEOUT_MS:-5000}
+      RABBITMQ_RETRY_DELAY_MS: ${RABBITMQ_RETRY_DELAY_MS:-1000}
+      RABBITMQ_MAX_ATTEMPTS: ${RABBITMQ_MAX_ATTEMPTS:-3}
+      RABBITMQ_RECONNECT_MS: ${RABBITMQ_RECONNECT_MS:-1000}
+      RABBITMQ_SHUTDOWN_MS: ${RABBITMQ_SHUTDOWN_MS:-5000}
+      RECOMMENDATION_RATE_LIMIT: ${RECOMMENDATION_RATE_LIMIT:-3}
+      RECOMMENDATION_RATE_WINDOW_SECONDS: ${RECOMMENDATION_RATE_WINDOW_SECONDS:-300}
+      RECOMMENDATION_RATE_PREFIX: ${RECOMMENDATION_RATE_PREFIX:-recommendation-rate}
+      RECOMMENDATION_POLL_MS: ${RECOMMENDATION_POLL_MS:-1000}
+      RECOMMENDATION_MAX_ATTEMPTS: ${RECOMMENDATION_MAX_ATTEMPTS:-3}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://gemma4_TCC:8080}
+      LLM_MODEL: ${LLM_MODEL:-gemma4}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      # Teto aceito pela configuração; ajustar após observar a latência na rede interna.
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-600000}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.2}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-512}
+      LLM_MAX_RESPONSE_BYTES: ${LLM_MAX_RESPONSE_BYTES:-1048576}
+    expose:
+      - '3000'
+    networks:
+      - coolify
+
+  gemma4_TCC:
+    image: ubuntu:24.04
+    restart: unless-stopped
+    init: true
+    environment:
+      DEBIAN_FRONTEND: noninteractive
+      LLAMA_CACHE: /models
+      LD_LIBRARY_PATH: /llama-bin
+      OPENBLAS_NUM_THREADS: '16'
+      OMP_NUM_THREADS: '16'
+    volumes:
+      - /root/llama.cpp/build/bin:/llama-bin:ro
+      - gemma4-models:/models
+    expose:
+      - '8080'
+    networks:
+      - coolify
+    command:
+      - /bin/bash
+      - -lc
+      - >-
+        apt-get update &&
+        apt-get install -y --no-install-recommends
+        ca-certificates curl libopenblas-dev libssl-dev libgomp1 &&
+        rm -rf /var/lib/apt/lists/* &&
+        exec /llama-bin/llama-server
+        --hf-repo ggml-org/gemma-4-26B-A4B-it-GGUF:Q4_0
+        --alias gemma4
+        --host 0.0.0.0
+        --port 8080
+        --threads 16
+        --threads-batch 24
+        --ctx-size 16384
+        --parallel 1
+        --reasoning off
+
+  laya_TCC:
+    image: ${LAYA_IMAGE:-hrodicus/laya-service:latest}
+    pull_policy: always
+    restart: unless-stopped
+    init: true
+    environment:
+      LAYA_HOST: 0.0.0.0
+      LAYA_PORT: '8000'
+      LAYA_DEVICE: cpu
+      LAYA_THREADS: '8'
+      OMP_NUM_THREADS: '8'
+      LAYA_MODELS: multilingual
+      LAYA_DEFAULT_MODEL: multilingual
+      LAYA_PRELOAD: '1'
+      HF_HUB_OFFLINE: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+    expose:
+      - '8000'
+    networks:
+      - coolify
+    cpus: 8.0
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=10)"
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 180s
+
+volumes:
+  gemma4-models:
+
+networks:
+  coolify:
+    external: true
+    name: coolify

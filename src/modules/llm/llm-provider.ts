@@ -21,6 +21,7 @@ export class LlmError extends Error {
 }
 export interface GenerationInput<T> {
   promptVersion: string;
+  decodingSchema?: { version: string; schema: Record<string, unknown> };
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
   outputSchema: z.ZodType<T>;
 }
@@ -32,6 +33,7 @@ export interface LlmMetric {
   latencyMs: number;
   success: boolean;
   promptVersion?: string;
+  decodingSchemaVersion?: string;
   temperature?: number;
   maxTokens?: number;
   promptTokens?: number;

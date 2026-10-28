@@ -187,6 +187,7 @@ textarea {
   font-size: 12px;
 }
 .table-wrap {
+  position: relative;
   overflow: auto;
   border: 1px solid #e0e3e8;
   border-radius: 4px;
@@ -398,7 +399,7 @@ fieldset {
 }
 @media (max-width: 800px) {
   .app {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   aside {
     padding: 16px;
@@ -461,4 +462,31 @@ fieldset {
 }
 .clock-parts select {
   flex: 1;
+}
+
+.unavailable-period {
+  margin: 12px 0;
+  padding: 12px;
+}
+.unavailable-period .quiet {
+  margin-top: 8px;
+}
+.recommendation-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.recommendation-result h4 {
+  margin: 20px 0 8px;
+}
+.recommendation-actions {
+  padding-left: 24px;
+}
+.recommendation-actions li {
+  padding: 12px 0;
+  border-bottom: 1px solid #e0e3e8;
+}
+.recommendation-actions strong {
+  overflow-wrap: anywhere;
 }

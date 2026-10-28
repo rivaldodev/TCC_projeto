@@ -147,7 +147,7 @@ void test('conflicting task creation never reaches persistence', async () => {
     (error: unknown) =>
       error instanceof ApplicationError &&
       error.code === 'TASK_CONFLICT' &&
-      error.details?.conflictIds[0] === 'conflict-id',
+      error.details?.conflictIds?.[0] === 'conflict-id',
   );
   assert.equal(fixture.writes(), 0);
 });

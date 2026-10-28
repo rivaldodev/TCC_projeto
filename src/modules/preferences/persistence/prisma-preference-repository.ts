@@ -1,11 +1,15 @@
 import { Prisma } from '../../../generated/prisma/client.js';
+import { agendaTransaction } from '../../../infrastructure/database/agenda-transaction.js';
 import type { Database } from '../../../infrastructure/database/client.js';
 import { ApplicationError } from '../../../shared/application-error.js';
 import type { PreferenceRepository } from '../application/preference-service.js';
 import type { PreferenceFields } from '../domain/preference.js';
 
 export class PrismaPreferenceRepository implements PreferenceRepository {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly schema: string,
+  ) {}
   find(userId: string, id: string) {
     return this.db.userPreference.findFirst({ where: { id, userId } });
   }
@@ -27,17 +31,26 @@ export class PrismaPreferenceRepository implements PreferenceRepository {
   }
   create(userId: string, fields: PreferenceFields) {
     return preferenceMutation(() =>
-      this.db.userPreference.create({ data: { ...fields, userId } }),
+      agendaTransaction(this.db, this.schema, userId, (transaction) =>
+        transaction.userPreference.create({ data: { ...fields, userId } }),
+      ),
     );
   }
   replace(userId: string, id: string, fields: PreferenceFields) {
     return preferenceMutation(() =>
-      this.db.userPreference.update({ where: { id, userId }, data: fields }),
+      agendaTransaction(this.db, this.schema, userId, (transaction) =>
+        transaction.userPreference.update({
+          where: { id, userId },
+          data: fields,
+        }),
+      ),
     );
   }
   async remove(userId: string, id: string) {
     await preferenceMutation(() =>
-      this.db.userPreference.delete({ where: { id, userId } }),
+      agendaTransaction(this.db, this.schema, userId, (transaction) =>
+        transaction.userPreference.delete({ where: { id, userId } }),
+      ),
     );
   }
 }

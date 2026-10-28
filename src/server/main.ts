@@ -4,7 +4,7 @@ import { ConfigurationError, readConfig } from '../shared/config.js';
 import { buildApp } from './app.js';
 import { createDatabase } from '../infrastructure/database/client.js';
 import { registerCore } from './core.js';
-import { registerMessaging } from './messaging.js';
+import { registerRecommendations } from './recommendations-runtime.js';
 
 async function main() {
   const config = readConfig(process.env);
@@ -13,8 +13,8 @@ async function main() {
     app.log.error({ event: 'database_connection_error' }),
   );
   app.addHook('onClose', () => database.$disconnect());
-  registerCore(app, database, config.DATABASE_SCHEMA);
-  registerMessaging(app, config);
+  const recommendations = registerRecommendations(app, database, config);
+  registerCore(app, database, config.DATABASE_SCHEMA, recommendations.service);
   registerFrontend(app, config.NODE_ENV === 'development');
   let stopping = false;
   const shutdown = (signal: string) => {
@@ -26,7 +26,10 @@ async function main() {
         app.log.error({ event: 'shutdown_timeout' });
         process.exit(1);
       },
-      Math.max(config.HEALTH_TIMEOUT_MS, config.RABBITMQ_SHUTDOWN_MS) + 2000,
+      Math.max(
+        config.HEALTH_TIMEOUT_MS,
+        config.RABBITMQ_SHUTDOWN_MS + config.RABBITMQ_TIMEOUT_MS + 20000,
+      ),
     );
     deadline.unref();
     void app

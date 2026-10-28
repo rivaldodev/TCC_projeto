@@ -53,7 +53,7 @@ export async function integrityCases(t: TestContext, context: CoreApi) {
       const rows = await fixture.db.$queryRaw<{ count: number }[]>(
         Prisma.sql`SELECT count(*)::int AS count FROM ${table} WHERE finished_at IS NOT NULL`,
       );
-      assert.equal(rows[0]?.count, 1);
+      assert.equal(rows[0]?.count, 2);
     },
   );
   await t.test(

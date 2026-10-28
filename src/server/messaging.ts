@@ -1,10 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { RabbitRuntime } from '../infrastructure/rabbitmq/runtime.js';
 import type { Config } from '../shared/config.js';
+import type { JobHandler } from '../infrastructure/rabbitmq/contracts.js';
 
 export function registerMessaging(
   app: FastifyInstance,
   config: Config,
+  handler?: JobHandler,
 ): RabbitRuntime | undefined {
   if (!config.RABBITMQ_ENABLED) return undefined;
   const runtime = new RabbitRuntime(
@@ -20,7 +22,7 @@ export function registerMessaging(
     (event, fields) => app.log.info({ event, ...fields }),
   );
   app.addHook('onReady', () => {
-    runtime.start();
+    runtime.start(handler);
     return Promise.resolve();
   });
   app.addHook('onClose', () => runtime.close());

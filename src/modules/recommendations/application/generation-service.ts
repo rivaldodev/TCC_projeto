@@ -2,9 +2,11 @@ import {
   LlmError,
   type LlmMetric,
   type LlmProvider,
+  type GenerationInput,
 } from '../../llm/llm-provider.js';
 import { taskRecommendationInput } from '../../llm/prompts/task-recommendation.v1.js';
 import type { RecommendationContext } from '../domain/context.js';
+import type { RecommendationProposal } from '../domain/recommendation.js';
 import {
   validateRecommendation,
   type ValidationConditions,
@@ -20,7 +22,12 @@ export interface GeneratedRecommendation extends ValidatedRecommendation {
 }
 
 export class RecommendationGenerationService {
-  constructor(private readonly provider: LlmProvider) {}
+  constructor(
+    private readonly provider: LlmProvider,
+    private readonly inputFactory: (
+      context: RecommendationContext,
+    ) => GenerationInput<RecommendationProposal> = taskRecommendationInput,
+  ) {}
 
   async generate(
     context: RecommendationContext,
@@ -30,7 +37,7 @@ export class RecommendationGenerationService {
     checkCancellation(signal);
     const snapshot = structuredClone(context);
     const result = await this.provider.generateRecommendation(
-      taskRecommendationInput(snapshot),
+      this.inputFactory(snapshot),
       signal,
     );
     checkCancellation(signal);

@@ -11,6 +11,14 @@ import { requestJson, type LlamaSettings } from './http.js';
 
 const inputSchema = z.object({
   promptVersion: z.string().trim().min(1).max(100),
+  decodingSchema: z
+    .strictObject({
+      version: z.string().trim().min(1).max(100),
+      schema: z
+        .record(z.string(), z.unknown())
+        .refine((value) => value.type === 'object'),
+    })
+    .optional(),
   messages: z
     .array(
       z.strictObject({
@@ -97,7 +105,13 @@ export class LlamaProvider implements LlmProvider {
       metric.maxTokens = this.settings.maxTokens;
       let schema: unknown;
       try {
-        schema = z.toJSONSchema(input.outputSchema);
+        schema =
+          parsed.data.decodingSchema?.schema ??
+          z.toJSONSchema(input.outputSchema);
+        if (JSON.stringify(schema).length > 100000)
+          throw new Error('Schema too large');
+        if (parsed.data.decodingSchema)
+          metric.decodingSchemaVersion = parsed.data.decodingSchema.version;
       } catch {
         throw new LlmError('LLM_INVALID_INPUT');
       }

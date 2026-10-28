@@ -22,6 +22,7 @@
     "check": "bun run db:generate && bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build",
     "infra:check": "bun scripts/check-infrastructure.ts",
     "llm:check": "bun scripts/check-llm.ts",
+    "recommendation:check": "bun scripts/check-recommendation-flow.ts",
     "db:generate": "bun node_modules/prisma/build/index.js generate",
     "db:validate": "bun node_modules/prisma/build/index.js validate",
     "db:migrate": "bun node_modules/prisma/build/index.js migrate deploy",
