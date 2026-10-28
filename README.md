@@ -48,13 +48,13 @@ O processo continua disponível se um serviço cair: liveness permanece 200 e re
 
 | Serviço      | Função                                                                   | Endereço interno         |
 | ------------ | ------------------------------------------------------------------------ | ------------------------ |
-| `app_TCC`    | Aplicação (API, frontend compilado, publicador e consumer), `Dockerfile` | `http://app_TCC:3000`    |
-| `gemma4_TCC` | llama.cpp `llama-server`, alias `gemma4`                                 | `http://gemma4_TCC:8080` |
-| `laya_TCC`   | LAYA, ainda **não integrado** ao código (Fase 10 condicional)            | `http://laya_TCC:8000`   |
+| `app_tcc`    | Aplicação (API, frontend compilado, publicador e consumer), `Dockerfile` | `http://app_tcc:3000`    |
+| `gemma4_tcc` | llama.cpp `llama-server`, alias `gemma4`                                 | `http://gemma4_tcc:8080` |
+| `laya_tcc`   | LAYA, ainda **não integrado** ao código (Fase 10 condicional)            | `http://laya_tcc:8000`   |
 
-A aplicação chama o llama.cpp pela rede interna (`LLM_BASE_URL=http://gemma4_TCC:8080` por padrão), sem passar pelo proxy HTTPS. PostgreSQL, Redis e RabbitMQ continuam externos: `DATABASE_URL`, `REDIS_URL` e `RABBITMQ_URL` são obrigatórios e devem ser preenchidos nas variáveis do recurso no Coolify. As demais variáveis têm os padrões do `.env.example`, exceto `LLM_TIMEOUT`, que usa o teto aceito (600000) até que a latência na rede interna seja observada. O domínio público é atribuído ao serviço `app_TCC`, porta 3000.
+A aplicação chama o llama.cpp pela rede interna (`LLM_BASE_URL=http://gemma4_tcc:8080` por padrão), sem passar pelo proxy HTTPS. PostgreSQL, Redis e RabbitMQ continuam externos: `DATABASE_URL`, `REDIS_URL` e `RABBITMQ_URL` são obrigatórios e devem ser preenchidos nas variáveis do recurso no Coolify. As demais variáveis têm os padrões do `.env.example`, exceto `LLM_TIMEOUT`, que usa o teto aceito (600000) até que a latência na rede interna seja observada. O domínio público é atribuído ao serviço `app_tcc`, porta 3000.
 
-O container não aplica migrations no bootstrap. Quando houver migration pendente, execute `bun run db:migrate` no terminal do container `app_TCC`; usuários são provisionados com `bun run user:create` pelo mesmo terminal. A verificação operacional ponta a ponta (`bun run recommendation:check`) também roda nesse terminal, pois só ele alcança `gemma4_TCC`; ela cria e remove um schema temporário e filas próprias, sem tocar nos dados da aplicação. O `gemma4_TCC` baixa os pesos no primeiro início (volume `gemma4-models`) e depende do build do llama.cpp em `/root/llama.cpp/build/bin` no host.
+O container não aplica migrations no bootstrap. Quando houver migration pendente, execute `bun run db:migrate` no terminal do container `app_tcc`; usuários são provisionados com `bun run user:create` pelo mesmo terminal. A verificação operacional ponta a ponta (`bun run recommendation:check`) também roda nesse terminal, pois só ele alcança `gemma4_tcc`; ela cria e remove um schema temporário e filas próprias, sem tocar nos dados da aplicação. O `gemma4_tcc` baixa os pesos no primeiro início (volume `gemma4-models`) e depende do build do llama.cpp em `/root/llama.cpp/build/bin` no host.
 
 ## Verificar
 

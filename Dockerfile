@@ -5,7 +5,9 @@ FROM oven/bun:1.4.2
 WORKDIR /app
 
 COPY package.json bun.lock bunfig.toml ./
-RUN bun install --frozen-lockfile
+# O build precisa das devDependencies (TypeScript, Vite, Prisma CLI) mesmo que o
+# provedor injete NODE_ENV=production como argumento de build.
+RUN NODE_ENV=development bun install --frozen-lockfile
 
 COPY prisma ./prisma
 COPY prisma.config.ts tsconfig.json tsconfig.build.json ./

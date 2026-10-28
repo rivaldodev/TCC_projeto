@@ -4,7 +4,9 @@
 # conexões longas (dev.md, 27/10/2026). PostgreSQL, Redis e RabbitMQ continuam externos.
 # LAYA_IMAGE pode ser fixada em uma tag/digest validado em seu registry.
 services:
-  app_TCC:
+  # Nomes em minúsculas: o Coolify deriva deles a tag da imagem construída, e o
+  # cliente HTTP envia o hostname em minúsculas ao resolver o DNS interno.
+  app_tcc:
     build: .
     restart: unless-stopped
     init: true
@@ -31,7 +33,7 @@ services:
       RECOMMENDATION_RATE_PREFIX: ${RECOMMENDATION_RATE_PREFIX:-recommendation-rate}
       RECOMMENDATION_POLL_MS: ${RECOMMENDATION_POLL_MS:-1000}
       RECOMMENDATION_MAX_ATTEMPTS: ${RECOMMENDATION_MAX_ATTEMPTS:-3}
-      LLM_BASE_URL: ${LLM_BASE_URL:-http://gemma4_TCC:8080}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://gemma4_tcc:8080}
       LLM_MODEL: ${LLM_MODEL:-gemma4}
       LLM_API_KEY: ${LLM_API_KEY:-}
       # Teto aceito pela configuração; ajustar após observar a latência na rede interna.
@@ -44,7 +46,7 @@ services:
     networks:
       - coolify
 
-  gemma4_TCC:
+  gemma4_tcc:
     image: ubuntu:24.04
     restart: unless-stopped
     init: true
@@ -80,7 +82,7 @@ services:
         --parallel 1
         --reasoning off
 
-  laya_TCC:
+  laya_tcc:
     image: ${LAYA_IMAGE:-hrodicus/laya-service:latest}
     pull_policy: always
     restart: unless-stopped
