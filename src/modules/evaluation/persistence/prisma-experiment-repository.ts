@@ -13,6 +13,7 @@ import {
   type ScenarioDefinition,
 } from '../domain/scenario.js';
 import type { Scores } from '../domain/evaluation.js';
+import type { ReportEvaluation, ReportExecution } from '../domain/report.js';
 import {
   experimentCodeSchema,
   type ExperimentResultInput,
@@ -123,6 +124,47 @@ export class PrismaExperimentRepository {
         throw new ApplicationError(409, 'EXPERIMENT_EVALUATION_EXISTS');
       throw error;
     }
+  }
+
+  /** Read-only source of the aggregated report (Fase 9). */
+  async reportData(experimentCode: string): Promise<{
+    executions: ReportExecution[];
+    evaluations: ReportEvaluation[];
+  }> {
+    const rows = await this.db.experimentResult.findMany({
+      where: { experimentCode },
+      include: {
+        scenario: { select: { code: true, category: true, expected: true } },
+        evaluations: {
+          select: {
+            resultId: true,
+            evaluator: true,
+            rubricVersion: true,
+            adequacy: true,
+            coherence: true,
+            utility: true,
+          },
+        },
+      },
+      orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
+    });
+    return {
+      executions: rows.map((row) => ({
+        id: row.id,
+        scenarioCode: row.scenario.code,
+        scenarioCategory: row.scenario.category,
+        expected: row.scenario.expected,
+        repetition: row.repetition,
+        structurallyValid: row.structurallyValid,
+        semanticallyValid: row.semanticallyValid,
+        validatedActions: row.validatedActions,
+        errorCode: row.errorCode,
+        latencyMs: row.latencyMs,
+        promptTokens: row.promptTokens,
+        completionTokens: row.completionTokens,
+      })),
+      evaluations: rows.flatMap((row) => row.evaluations),
+    };
   }
 
   results(experimentCode: string): Promise<ExperimentResult[]> {
