@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { Client } from 'pg';
 import { createCoreDatabase } from '../fixtures/core-database.js';
+import { versionedMigrations } from '../fixtures/migrations.js';
 
 void test(
   'recommendation persistence constraints in an isolated PostgreSQL schema',
@@ -289,7 +290,10 @@ void test(
     const migrations = await client.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL',
     );
-    assert.equal(migrations.rows[0]?.count, 2);
+    assert.equal(
+      migrations.rows[0]?.count,
+      (await versionedMigrations()).length,
+    );
     await t.test('upgrade SQL preserves existing core rows', async () => {
       const schema = `${fixture.config.DATABASE_SCHEMA}_upgrade`;
       assert.match(schema, /^task_core_test_[a-f0-9]{32}_upgrade$/);
@@ -317,12 +321,18 @@ void test(
         const usersBefore = await client.query(
           'SELECT row_to_json(u) AS value FROM "User" u',
         );
-        await client.query(
-          await readFile(
-            'prisma/migrations/20261027010000_recommendation_persistence/migration.sql',
-            'utf8',
-          ),
+        const [initial, ...later] = await versionedMigrations();
+        assert.equal(initial, '20260905040000_task_core');
+        assert.ok(later.includes('20261119010000_llm_interaction_raw_output'));
+        for (const name of later)
+          await client.query(
+            await readFile(`prisma/migrations/${name}/migration.sql`, 'utf8'),
+          );
+        const rawOutput = await client.query(
+          `SELECT is_nullable FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'LlmInteraction' AND column_name = 'rawOutput'`,
+          [schema],
         );
+        assert.deepEqual(rawOutput.rows, [{ is_nullable: 'YES' }]);
         assert.deepEqual(
           (await client.query('SELECT row_to_json(t) AS value FROM "Task" t'))
             .rows,
