@@ -25,6 +25,7 @@
     "recommendation:check": "bun scripts/check-recommendation-flow.ts",
     "history:export": "bun scripts/export-history.ts",
     "experiment:run": "bun scripts/run-experiment.ts",
+    "experiment:evaluate": "bun scripts/evaluate-experiment.ts",
     "db:generate": "bun node_modules/prisma/build/index.js generate",
     "db:validate": "bun node_modules/prisma/build/index.js validate",
     "db:migrate": "bun node_modules/prisma/build/index.js migrate deploy",

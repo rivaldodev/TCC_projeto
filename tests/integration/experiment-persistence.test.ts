@@ -200,6 +200,51 @@ void test(
     );
 
     await t.test(
+      'human evaluations are append-only and limited to evaluable results',
+      async () => {
+        assert.deepEqual(
+          (await repository.evaluableResults('EXP-001')).map((row) => row.id),
+          [],
+        );
+        const evaluable = await repository.evaluableResults('EXP-002');
+        assert.equal(evaluable.length, 2);
+        const scores = evaluable.map((row) => ({
+          resultId: row.id,
+          scores: { adequacy: 2, coherence: 1, utility: 2 },
+        }));
+        assert.equal(
+          await repository.recordEvaluations('Avaliador', 'rubric-v1', scores),
+          2,
+        );
+        await assert.rejects(
+          repository.recordEvaluations('Avaliador', 'rubric-v1', scores),
+          { code: 'EXPERIMENT_EVALUATION_EXISTS' },
+        );
+        assert.equal(
+          await repository.recordEvaluations('Outro', 'rubric-v1', scores),
+          2,
+        );
+        await assert.rejects(
+          repository.recordEvaluations('Terceiro', 'rubric-v1', [
+            {
+              ...scores[0]!,
+              scores: { adequacy: 3, coherence: 0, utility: 0 },
+            },
+          ]),
+        );
+        const saved = await fixture.db.experimentEvaluation.findFirstOrThrow();
+        for (const statement of [
+          'UPDATE "ExperimentEvaluation" SET utility = 0 WHERE id = $1',
+          'DELETE FROM "ExperimentEvaluation" WHERE id = $1',
+        ])
+          await assert.rejects(client.query(statement, [saved.id]), {
+            code: 'P0001',
+          });
+        assert.equal(await fixture.db.experimentEvaluation.count(), 4);
+      },
+    );
+
+    await t.test(
       'experimental rows create no user, task or request',
       async () => {
         assert.equal(await fixture.db.user.count(), 0);

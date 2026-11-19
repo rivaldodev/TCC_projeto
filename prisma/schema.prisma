@@ -262,7 +262,23 @@ model ExperimentResult {
   finishedAt DateTime @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   scenario ExperimentScenario @relation(fields: [scenarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  evaluations ExperimentEvaluation[]
   @@unique([experimentCode, scenarioId, repetition])
   @@index([scenarioId])
   @@index([experimentCode, startedAt, id])
+}
+
+// Fase 8, passo 8.6 (DEC-056, PLAN.md Revisão 5): avaliação humana com a rubrica versionada.
+model ExperimentEvaluation {
+  id String @id @default(uuid()) @db.Uuid
+  resultId String @db.Uuid
+  evaluator String @db.VarChar(100)
+  rubricVersion String @db.VarChar(50)
+  adequacy Int
+  coherence Int
+  utility Int
+  note String? @db.VarChar(1000)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  result ExperimentResult @relation(fields: [resultId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([resultId, evaluator, rubricVersion])
 }

@@ -12,6 +12,7 @@ import {
   scenarioDefinitionSchema,
   type ScenarioDefinition,
 } from '../domain/scenario.js';
+import type { Scores } from '../domain/evaluation.js';
 import {
   experimentCodeSchema,
   type ExperimentResultInput,
@@ -86,6 +87,42 @@ export class PrismaExperimentRepository {
       select: { scenarioId: true, repetition: true },
     });
     return new Set(rows.map((row) => `${row.scenarioId}:${row.repetition}`));
+  }
+
+  /** Executions with a valid proposal containing actions: the ones the rubric applies to. */
+  async evaluableResults(experimentCode: string) {
+    const rows = await this.db.experimentResult.findMany({
+      where: { experimentCode, semanticallyValid: true },
+      include: { scenario: { select: { code: true, version: true } } },
+      orderBy: { id: 'asc' },
+    });
+    return rows.filter(
+      (row) =>
+        Array.isArray(row.validatedActions) && row.validatedActions.length > 0,
+    );
+  }
+
+  /** Stores all scores of one evaluator atomically; a repeated evaluation is refused. */
+  async recordEvaluations(
+    evaluator: string,
+    rubric: string,
+    scores: { resultId: string; scores: Scores }[],
+  ): Promise<number> {
+    try {
+      const created = await this.db.experimentEvaluation.createMany({
+        data: scores.map((item) => ({
+          resultId: item.resultId,
+          evaluator,
+          rubricVersion: rubric,
+          ...item.scores,
+        })),
+      });
+      return created.count;
+    } catch (error) {
+      if (isUniqueViolation(error))
+        throw new ApplicationError(409, 'EXPERIMENT_EVALUATION_EXISTS');
+      throw error;
+    }
   }
 
   results(experimentCode: string): Promise<ExperimentResult[]> {
