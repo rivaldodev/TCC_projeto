@@ -219,3 +219,50 @@ model UserPreference {
   @@index([userId, type])
   @@index([categoryId, userId])
 }
+
+// Fase 8 (DEC-055): dados experimentais artificiais, sem relação com usuários ou tarefas reais.
+model ExperimentScenario {
+  id String @id @default(uuid()) @db.Uuid
+  code String @db.VarChar(50)
+  version Int
+  category String @db.VarChar(50)
+  title String @db.VarChar(200)
+  schemaVersion String @db.VarChar(100)
+  fixture Json @db.JsonB
+  expected Json @db.JsonB
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  results ExperimentResult[]
+  @@unique([code, version])
+}
+
+model ExperimentResult {
+  id String @id @default(uuid()) @db.Uuid
+  experimentCode String @db.VarChar(20)
+  scenarioId String @db.Uuid
+  repetition Int
+  seed Int?
+  model String @db.VarChar(200)
+  modelVersion Json? @db.JsonB
+  promptVersion String @db.VarChar(100)
+  validationVersion String @db.VarChar(100)
+  parameters Json @db.JsonB
+  runtime String @db.VarChar(100)
+  hardware Json? @db.JsonB
+  input Json @db.JsonB
+  rawOutput String? @db.Text
+  output Json? @db.JsonB
+  validatedActions Json? @db.JsonB
+  structurallyValid Boolean?
+  semanticallyValid Boolean?
+  errorCode String? @db.VarChar(100)
+  latencyMs Int?
+  promptTokens Int?
+  completionTokens Int?
+  startedAt DateTime @db.Timestamptz(3)
+  finishedAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  scenario ExperimentScenario @relation(fields: [scenarioId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([experimentCode, scenarioId, repetition])
+  @@index([scenarioId])
+  @@index([experimentCode, startedAt, id])
+}
