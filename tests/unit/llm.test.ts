@@ -42,6 +42,49 @@ void test('provider sends a schema-constrained non-streaming request and records
   );
 });
 
+void test('explicit sampling is sent only when requested and recorded in the metric', async (t) => {
+  const bodies: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, 'fetch', (_url: string, options: RequestInit) => {
+    if (typeof options.body !== 'string') throw new Error('Expected JSON body');
+    bodies.push(JSON.parse(options.body) as Record<string, unknown>);
+    return Promise.resolve(Response.json(completion()));
+  });
+  const provider = new LlamaProvider(llamaSettings, () => undefined);
+  const plain = await provider.generateRecommendation(connectivityCheck);
+  const sampling = {
+    temperature: 0.2,
+    topK: 64,
+    topP: 0.95,
+    minP: 0.05,
+    maxTokens: 512,
+    seed: 1234,
+  };
+  const seeded = await provider.generateRecommendation({
+    ...connectivityCheck,
+    sampling,
+  });
+  assert.equal(plain.metric.seed, undefined);
+  assert.equal(bodies[0]?.max_tokens, llamaSettings.maxTokens);
+  for (const key of ['top_k', 'top_p', 'min_p', 'seed'])
+    assert.ok(!(key in (bodies[0] ?? {})), key);
+  assert.equal(bodies[1]?.temperature, 0.2);
+  assert.equal(bodies[1]?.max_tokens, 512);
+  assert.equal(bodies[1]?.top_k, 64);
+  assert.equal(bodies[1]?.top_p, 0.95);
+  assert.equal(bodies[1]?.min_p, 0.05);
+  assert.equal(bodies[1]?.seed, 1234);
+  assert.equal(seeded.metric.seed, 1234);
+  assert.equal(seeded.metric.maxTokens, 512);
+  await assert.rejects(
+    provider.generateRecommendation({
+      ...connectivityCheck,
+      sampling: { ...sampling, seed: -1 },
+    }),
+    { code: 'LLM_INVALID_INPUT' },
+  );
+  assert.equal(bodies.length, 2);
+});
+
 for (const [name, value, code] of [
   ['invalid envelope', {}, 'LLM_INVALID_RESPONSE'],
   ['invalid JSON content', completion('not JSON'), 'LLM_INVALID_RESPONSE'],

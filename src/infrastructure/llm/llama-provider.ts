@@ -14,6 +14,16 @@ import { propsSchema, serverInfo } from './server-info.js';
 
 const inputSchema = z.object({
   promptVersion: z.string().trim().min(1).max(100),
+  sampling: z
+    .strictObject({
+      temperature: z.number().min(0).max(2),
+      topK: z.int().min(0).max(1000),
+      topP: z.number().gt(0).max(1),
+      minP: z.number().min(0).max(1),
+      maxTokens: z.int().min(1).max(8192),
+      seed: z.int().min(0).max(2147483647),
+    })
+    .optional(),
   decodingSchema: z
     .strictObject({
       version: z.string().trim().min(1).max(100),
@@ -105,8 +115,10 @@ export class LlamaProvider implements LlmProvider {
       const parsed = inputSchema.safeParse(input);
       if (!parsed.success) throw new LlmError('LLM_INVALID_INPUT');
       metric.promptVersion = parsed.data.promptVersion;
-      metric.temperature = this.settings.temperature;
-      metric.maxTokens = this.settings.maxTokens;
+      const sampling = parsed.data.sampling;
+      metric.temperature = sampling?.temperature ?? this.settings.temperature;
+      metric.maxTokens = sampling?.maxTokens ?? this.settings.maxTokens;
+      if (sampling) metric.seed = sampling.seed;
       let schema: unknown;
       try {
         schema =
@@ -125,8 +137,16 @@ export class LlamaProvider implements LlmProvider {
         {
           model: this.settings.model,
           messages: parsed.data.messages,
-          temperature: this.settings.temperature,
-          max_tokens: this.settings.maxTokens,
+          temperature: metric.temperature,
+          max_tokens: metric.maxTokens,
+          ...(sampling
+            ? {
+                top_k: sampling.topK,
+                top_p: sampling.topP,
+                min_p: sampling.minP,
+                seed: sampling.seed,
+              }
+            : {}),
           stream: false,
           n: 1,
           response_format: {

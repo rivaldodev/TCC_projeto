@@ -79,6 +79,15 @@ export class PrismaExperimentRepository {
     }
   }
 
+  /** Keys `<scenarioId>:<repetition>` already recorded, so an interrupted run resumes without rewriting. */
+  async recordedKeys(experimentCode: string): Promise<Set<string>> {
+    const rows = await this.db.experimentResult.findMany({
+      where: { experimentCode },
+      select: { scenarioId: true, repetition: true },
+    });
+    return new Set(rows.map((row) => `${row.scenarioId}:${row.repetition}`));
+  }
+
   results(experimentCode: string): Promise<ExperimentResult[]> {
     return this.db.experimentResult.findMany({
       where: { experimentCode },

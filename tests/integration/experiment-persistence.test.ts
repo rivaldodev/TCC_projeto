@@ -4,7 +4,16 @@ import { Client } from 'pg';
 import { PrismaExperimentRepository } from '../../src/modules/evaluation/persistence/prisma-experiment-repository.js';
 import type { ExperimentResultInput } from '../../src/modules/evaluation/domain/result.js';
 import { createCoreDatabase } from '../fixtures/core-database.js';
-import { testScenario } from '../fixtures/experiment-scenario.js';
+import {
+  scenarioTaskIds,
+  testScenario,
+} from '../fixtures/experiment-scenario.js';
+import { serverInfoFixture } from '../fixtures/llm.js';
+import { ExperimentRunner } from '../../src/modules/evaluation/application/experiment-runner.js';
+import type {
+  GenerationInput,
+  LlmProvider,
+} from '../../src/modules/llm/llm-provider.js';
 
 void test(
   'experiment scenarios and results are append-only and independent of user data',
@@ -123,6 +132,72 @@ void test(
         2,
       );
     });
+
+    await t.test(
+      'the runner persists executions and resumes without rewriting',
+      async () => {
+        const data = {
+          summary: 'Mover',
+          justification: 'Livre.',
+          actions: [
+            {
+              type: 'RESCHEDULE',
+              taskId: scenarioTaskIds.affected,
+              scheduledAt: '2026-12-01T23:30:00.000Z',
+              reason: 'Livre.',
+            },
+          ],
+        };
+        const provider: LlmProvider = {
+          healthCheck: () => Promise.resolve({ status: 'ready' }),
+          getModelInfo: () => Promise.resolve({ model: 'fixture-model' }),
+          getServerInfo: () => Promise.resolve(serverInfoFixture),
+          generateRecommendation<T>(input: GenerationInput<T>) {
+            return Promise.resolve({
+              data: input.outputSchema.parse(data),
+              rawContent: JSON.stringify(data),
+              metric: {
+                interactionId: 'fixture',
+                operation: 'generation' as const,
+                model: 'fixture-model',
+                createdAt: new Date().toISOString(),
+                latencyMs: 5,
+                success: true,
+              },
+            });
+          },
+        };
+        const runner = new ExperimentRunner(repository, provider, {
+          model: 'fixture-model',
+          timeoutMs: 5000,
+        });
+        const plan = {
+          experimentCode: 'EXP-002',
+          scenarioSetVersion: 'scenario-set-test',
+          scenarios: [testScenario()],
+          repetitions: 2,
+        };
+        await runner.run({ ...plan, repetitions: 1 });
+        const summaries = await runner.run(plan);
+        assert.deepEqual(
+          summaries.map((summary) => summary.recorded),
+          [false, true],
+        );
+        const rows = await repository.results('EXP-002');
+        assert.deepEqual(
+          rows.map((row) => [
+            row.scenarioId,
+            row.repetition,
+            row.semanticallyValid,
+          ]),
+          [
+            [scenario.id, 1, true],
+            [scenario.id, 2, true],
+          ],
+        );
+        assert.notEqual(rows[0]?.seed, rows[1]?.seed);
+      },
+    );
 
     await t.test(
       'experimental rows create no user, task or request',

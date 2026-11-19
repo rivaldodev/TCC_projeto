@@ -21,8 +21,18 @@ export class LlmError extends Error {
     this.name = 'LlmError';
   }
 }
+/** Explicit sampling for reproducible experiments (DEC-054); production omits it. */
+export interface SamplingParameters {
+  temperature: number;
+  topK: number;
+  topP: number;
+  minP: number;
+  maxTokens: number;
+  seed: number;
+}
 export interface GenerationInput<T> {
   promptVersion: string;
+  sampling?: SamplingParameters;
   decodingSchema?: { version: string; schema: Record<string, unknown> };
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
   outputSchema: z.ZodType<T>;
@@ -38,6 +48,7 @@ export interface LlmMetric {
   decodingSchemaVersion?: string;
   temperature?: number;
   maxTokens?: number;
+  seed?: number;
   promptTokens?: number;
   completionTokens?: number;
   error?: LlmErrorCode;

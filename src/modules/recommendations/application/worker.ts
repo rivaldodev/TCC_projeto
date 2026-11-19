@@ -1,17 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { cpus, totalmem } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { agendaTransaction } from '../../../infrastructure/database/agenda-transaction.js';
 import type { Database } from '../../../infrastructure/database/client.js';
-import { ApplicationError } from '../../../shared/application-error.js';
-import {
-  LlmError,
-  type GenerationInput,
-  type LlmMetric,
-  type LlmProvider,
-  type LlmServerInfo,
-} from '../../llm/llm-provider.js';
+import type { LlmProvider } from '../../llm/llm-provider.js';
 import {
   taskRecommendationInputV3,
   taskRecommendationPromptVersionV3,
@@ -29,6 +21,15 @@ import {
   RecommendationGenerationService,
   recommendationValidationVersion,
 } from './generation-service.js';
+import {
+  hardwareDescription,
+  isStructuralFailure,
+  runtimeDescription,
+  safeCode,
+  serverSnapshot,
+  tracedProvider,
+  type GenerationTrace,
+} from './generation-trace.js';
 
 export interface RecommendationWorkerSettings {
   timeoutMs: number;
@@ -77,13 +78,7 @@ export class RecommendationWorker {
     );
     if (!claim) return;
     const started = performance.now();
-    const trace: {
-      metric?: LlmMetric;
-      output?: unknown;
-      rawOutput?: string | undefined;
-      messagesSha256?: string;
-      structurallyValid: boolean | null;
-    } = { structurallyValid: null };
+    const trace: GenerationTrace = { structurallyValid: null };
     const parameters = {
       decodingSchemaVersion: recommendationDecodingSchemaV1.version,
       temperature: this.settings.temperature,
@@ -99,13 +94,8 @@ export class RecommendationWorker {
       promptVersion: taskRecommendationPromptVersionV3,
       validationVersion: recommendationValidationVersion,
       parameters,
-      runtime: `Bun ${process.versions.bun ?? 'unavailable'}`,
-      hardware: {
-        platform: process.platform,
-        arch: process.arch,
-        cpu: cpus()[0]?.model ?? 'unavailable',
-        memoryBytes: totalmem(),
-      },
+      runtime: runtimeDescription(),
+      hardware: hardwareDescription(),
       input: {},
     });
     if (!began) return;
@@ -139,36 +129,8 @@ export class RecommendationWorker {
           ),
         },
       });
-      const provider = this.provider;
-      const measuredProvider: LlmProvider = {
-        healthCheck: (abort) => provider.healthCheck(abort),
-        getModelInfo: (abort) => provider.getModelInfo(abort),
-        getServerInfo: (abort) => provider.getServerInfo(abort),
-        async generateRecommendation<T>(
-          input: GenerationInput<T>,
-          abort?: AbortSignal,
-        ) {
-          trace.messagesSha256 = createHash('sha256')
-            .update(JSON.stringify(input.messages))
-            .digest('hex');
-          let result;
-          try {
-            result = await provider.generateRecommendation(input, abort);
-          } catch (error) {
-            if (error instanceof LlmError) trace.rawOutput = error.rawContent;
-            throw error;
-          }
-          trace.rawOutput = result.rawContent;
-          trace.output = result.data;
-          trace.metric = result.metric;
-          trace.structurallyValid = input.outputSchema.safeParse(
-            result.data,
-          ).success;
-          return result;
-        },
-      };
       const service = new RecommendationGenerationService(
-        measuredProvider,
+        tracedProvider(this.provider, trace),
         taskRecommendationInputV3,
       );
       const generated = await service.generate(
@@ -194,8 +156,7 @@ export class RecommendationWorker {
           'LLM_CANCELLED',
           'LLM_HTTP_ERROR',
         ].includes(code);
-      if (code === 'LLM_INVALID_RESPONSE' || code === 'LLM_TRUNCATED')
-        trace.structurallyValid = false;
+      if (isStructuralFailure(code)) trace.structurallyValid = false;
       await this.store.fail(claim, code, retry, {
         ...interactionResult(),
         semanticallyValid: trace.structurallyValid === true ? false : null,
@@ -231,23 +192,4 @@ export class RecommendationWorker {
       };
     }
   }
-}
-
-async function serverSnapshot(
-  provider: LlmProvider,
-  signal: AbortSignal,
-): Promise<LlmServerInfo | { available: false; error: string }> {
-  try {
-    return await provider.getServerInfo(signal);
-  } catch (error) {
-    if (signal.aborted) throw error;
-    return { available: false, error: safeCode(error) };
-  }
-}
-
-function safeCode(error: unknown): string {
-  if (error instanceof LlmError || error instanceof ApplicationError)
-    return error.code;
-  if (error instanceof z.ZodError) return 'RECOMMENDATION_INVALID_STORED_INPUT';
-  return 'RECOMMENDATION_PROCESSING_FAILED';
 }
