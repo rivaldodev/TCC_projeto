@@ -12,6 +12,7 @@ import {
   type LlmMetric,
 } from '../../src/modules/llm/llm-provider.js';
 import type { ValidationConditions } from '../../src/modules/recommendations/domain/validate-recommendation.js';
+import { serverInfoFixture } from '../fixtures/llm.js';
 
 const task: ContextTask = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -70,6 +71,7 @@ function provider(events: string[], after?: () => void): LlmProvider {
   return {
     healthCheck: () => Promise.resolve({ status: 'ready' }),
     getModelInfo: () => Promise.resolve({ model: metric.model }),
+    getServerInfo: () => Promise.resolve(serverInfoFixture),
     generateRecommendation: <T>(input: GenerationInput<T>) => {
       events.push('model');
       assert.equal(input.promptVersion, 'task-recommendation-v1');

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { cpus, totalmem } from 'node:os';
 import { z } from 'zod';
 import type { Prisma } from '../../../generated/prisma/client.js';
@@ -10,6 +10,7 @@ import {
   type GenerationInput,
   type LlmMetric,
   type LlmProvider,
+  type LlmServerInfo,
 } from '../../llm/llm-provider.js';
 import {
   taskRecommendationInputV3,
@@ -79,8 +80,16 @@ export class RecommendationWorker {
     const trace: {
       metric?: LlmMetric;
       output?: unknown;
+      rawOutput?: string | undefined;
+      messagesSha256?: string;
       structurallyValid: boolean | null;
     } = { structurallyValid: null };
+    const parameters = {
+      decodingSchemaVersion: recommendationDecodingSchemaV1.version,
+      temperature: this.settings.temperature,
+      maxTokens: this.settings.maxTokens,
+      timeoutMs: this.settings.timeoutMs,
+    };
     const began = await this.store.beginInteraction(claim, {
       id: randomUUID(),
       requestId: claim.id,
@@ -89,12 +98,7 @@ export class RecommendationWorker {
       model: this.settings.model || 'unconfigured',
       promptVersion: taskRecommendationPromptVersionV3,
       validationVersion: recommendationValidationVersion,
-      parameters: {
-        decodingSchemaVersion: recommendationDecodingSchemaV1.version,
-        temperature: this.settings.temperature,
-        maxTokens: this.settings.maxTokens,
-        timeoutMs: this.settings.timeoutMs,
-      },
+      parameters,
       runtime: `Bun ${process.versions.bun ?? 'unavailable'}`,
       hardware: {
         platform: process.platform,
@@ -128,17 +132,33 @@ export class RecommendationWorker {
           attempt: claim.attempts,
           finishedAt: null,
         },
-        data: { input: jsonValue(context) },
+        data: {
+          input: jsonValue(context),
+          modelVersion: jsonValue(
+            await serverSnapshot(this.provider, combined),
+          ),
+        },
       });
       const provider = this.provider;
       const measuredProvider: LlmProvider = {
         healthCheck: (abort) => provider.healthCheck(abort),
         getModelInfo: (abort) => provider.getModelInfo(abort),
+        getServerInfo: (abort) => provider.getServerInfo(abort),
         async generateRecommendation<T>(
           input: GenerationInput<T>,
           abort?: AbortSignal,
         ) {
-          const result = await provider.generateRecommendation(input, abort);
+          trace.messagesSha256 = createHash('sha256')
+            .update(JSON.stringify(input.messages))
+            .digest('hex');
+          let result;
+          try {
+            result = await provider.generateRecommendation(input, abort);
+          } catch (error) {
+            if (error instanceof LlmError) trace.rawOutput = error.rawContent;
+            throw error;
+          }
+          trace.rawOutput = result.rawContent;
           trace.output = result.data;
           trace.metric = result.metric;
           trace.structurallyValid = input.outputSchema.safeParse(
@@ -188,6 +208,17 @@ export class RecommendationWorker {
         latencyMs:
           trace.metric?.latencyMs ?? Math.round(performance.now() - started),
         structurallyValid: trace.structurallyValid,
+        ...(trace.messagesSha256 === undefined
+          ? {}
+          : {
+              parameters: {
+                ...parameters,
+                messagesSha256: trace.messagesSha256,
+              },
+            }),
+        ...(trace.rawOutput === undefined
+          ? {}
+          : { rawOutput: trace.rawOutput }),
         ...(trace.output === undefined
           ? {}
           : { output: jsonValue(trace.output) }),
@@ -199,6 +230,18 @@ export class RecommendationWorker {
           : { completionTokens: trace.metric.completionTokens }),
       };
     }
+  }
+}
+
+async function serverSnapshot(
+  provider: LlmProvider,
+  signal: AbortSignal,
+): Promise<LlmServerInfo | { available: false; error: string }> {
+  try {
+    return await provider.getServerInfo(signal);
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return { available: false, error: safeCode(error) };
   }
 }
 

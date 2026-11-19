@@ -14,5 +14,4 @@ models
 .local-tools
 .local-user.json
 tests/unit
-tests/integration
 docs

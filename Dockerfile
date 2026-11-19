@@ -16,6 +16,9 @@ COPY web ./web
 COPY scripts ./scripts
 # Fixtures usadas por `bun run recommendation:check` dentro da rede interna do Coolify.
 COPY tests/fixtures ./tests/fixtures
+# Suíte de integração executada na rede interna do Coolify, onde PostgreSQL, Redis e
+# RabbitMQ são acessíveis; usa schemas, filas e prefixos temporários (dev.md, 19/11/2026).
+COPY tests/integration ./tests/integration
 
 # Valores fictícios só satisfazem a validação de configuração do Prisma durante o build;
 # nenhum serviço é contatado e as credenciais reais chegam pelo ambiente em execução.

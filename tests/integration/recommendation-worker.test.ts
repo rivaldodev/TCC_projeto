@@ -8,6 +8,7 @@ import {
 } from '../../src/modules/llm/llm-provider.js';
 import { RecommendationWorker } from '../../src/modules/recommendations/application/worker.js';
 import { createCoreDatabase } from '../fixtures/core-database.js';
+import { serverInfoFixture } from '../fixtures/llm.js';
 
 void test(
   'worker records validation and attempts without applying tasks',
@@ -57,6 +58,7 @@ void test(
       return {
         healthCheck: () => Promise.resolve({ status: 'ready' }),
         getModelInfo: () => Promise.resolve({ model: settings.model }),
+        getServerInfo: () => Promise.resolve(serverInfoFixture),
         async generateRecommendation<T>(input: GenerationInput<T>) {
           calls++;
           assert.equal(input.promptVersion, 'task-recommendation-v3');
@@ -64,6 +66,7 @@ void test(
           const output = await run();
           return {
             data: input.outputSchema.parse(output),
+            rawContent: JSON.stringify(output),
             metric: {
               interactionId: randomUUID(),
               operation: 'generation' as const,
@@ -116,6 +119,21 @@ void test(
         assert.equal(
           saved.interactions[0]?.promptVersion,
           'task-recommendation-v3',
+        );
+        assert.deepEqual(
+          saved.interactions[0]?.modelVersion,
+          serverInfoFixture,
+        );
+        assert.equal(
+          saved.interactions[0]?.rawOutput,
+          JSON.stringify(proposal),
+        );
+        assert.match(
+          String(
+            (saved.interactions[0]?.parameters as Record<string, unknown>)
+              .messagesSha256,
+          ),
+          /^[0-9a-f]{64}$/,
         );
         assert.deepEqual(
           await db.task.findUniqueOrThrow({ where: { id: task.id } }),

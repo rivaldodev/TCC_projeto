@@ -14,6 +14,8 @@ export class LlmError extends Error {
   constructor(
     readonly code: LlmErrorCode,
     readonly httpStatus?: number,
+    /** Message content received before the failure, kept for the scientific history. */
+    readonly rawContent?: string,
   ) {
     super(code);
     this.name = 'LlmError';
@@ -27,7 +29,7 @@ export interface GenerationInput<T> {
 }
 export interface LlmMetric {
   interactionId: string;
-  operation: 'health' | 'models' | 'generation';
+  operation: 'health' | 'models' | 'props' | 'generation';
   model: string;
   createdAt: string;
   latencyMs: number;
@@ -44,10 +46,20 @@ export interface LlmMetric {
 export interface GenerationResult<T> {
   data: T;
   metric: LlmMetric;
+  rawContent?: string;
+}
+export interface LlmServerInfo {
+  buildInfo: string | null;
+  modelPath: string | null;
+  modelFile: string | null;
+  snapshotRevision: string | null;
+  contextSize: number | null;
+  defaultSampling: Record<string, string | number | boolean>;
 }
 export interface LlmProvider {
   healthCheck(signal?: AbortSignal): Promise<{ status: 'ready' }>;
   getModelInfo(signal?: AbortSignal): Promise<{ model: string }>;
+  getServerInfo(signal?: AbortSignal): Promise<LlmServerInfo>;
   generateRecommendation<T>(
     input: GenerationInput<T>,
     signal?: AbortSignal,

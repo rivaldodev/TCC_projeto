@@ -186,6 +186,7 @@ model LlmInteraction {
   hardware Json? @db.JsonB
   input Json @db.JsonB
   output Json? @db.JsonB
+  rawOutput String? @db.Text
   structurallyValid Boolean?
   semanticallyValid Boolean?
   latencyMs Int?

@@ -4,10 +4,13 @@ import {
   LlmError,
   type GenerationInput,
   type GenerationResult,
+  type LlmErrorCode,
   type LlmMetric,
   type LlmProvider,
+  type LlmServerInfo,
 } from '../../modules/llm/llm-provider.js';
 import { requestJson, type LlamaSettings } from './http.js';
+import { propsSchema, serverInfo } from './server-info.js';
 
 const inputSchema = z.object({
   promptVersion: z.string().trim().min(1).max(100),
@@ -97,7 +100,8 @@ export class LlamaProvider implements LlmProvider {
     input: GenerationInput<T>,
     signal?: AbortSignal,
   ): Promise<GenerationResult<T>> {
-    return this.measure('generation', async (metric) => {
+    let rawContent: string | undefined;
+    const result = await this.measure('generation', async (metric) => {
       const parsed = inputSchema.safeParse(input);
       if (!parsed.success) throw new LlmError('LLM_INVALID_INPUT');
       metric.promptVersion = parsed.data.promptVersion;
@@ -138,23 +142,37 @@ export class LlamaProvider implements LlmProvider {
         metric.promptTokens = completion.data.usage.prompt_tokens;
         metric.completionTokens = completion.data.usage.completion_tokens;
       }
-      if (completion.data.model !== this.settings.model)
-        throw new LlmError('LLM_MODEL_MISMATCH');
       const choice = completion.data.choices[0];
+      rawContent = choice?.message.content;
+      const fail = (code: LlmErrorCode) =>
+        new LlmError(code, undefined, rawContent);
+      if (completion.data.model !== this.settings.model)
+        throw fail('LLM_MODEL_MISMATCH');
       if (!choice || choice.finish_reason !== 'stop')
-        throw new LlmError('LLM_TRUNCATED');
-      if (choice.message.tool_calls?.length)
-        throw new LlmError('LLM_INVALID_RESPONSE');
+        throw fail('LLM_TRUNCATED');
+      if (choice.message.tool_calls?.length) throw fail('LLM_INVALID_RESPONSE');
       let value: unknown;
       try {
         value = JSON.parse(choice.message.content);
       } catch {
-        throw new LlmError('LLM_INVALID_RESPONSE');
+        throw fail('LLM_INVALID_RESPONSE');
       }
       const output = input.outputSchema.safeParse(value);
-      if (!output.success) throw new LlmError('LLM_INVALID_RESPONSE');
+      if (!output.success) throw fail('LLM_INVALID_RESPONSE');
       return output.data;
     });
+    return rawContent === undefined ? result : { ...result, rawContent };
+  }
+
+  async getServerInfo(signal?: AbortSignal): Promise<LlmServerInfo> {
+    const result = await this.measure('props', async () => {
+      const parsed = propsSchema.safeParse(
+        await requestJson(this.settings, '/props', undefined, signal),
+      );
+      if (!parsed.success) throw new LlmError('LLM_INVALID_RESPONSE');
+      return serverInfo(parsed.data);
+    });
+    return result.data;
   }
 
   private async measure<T>(

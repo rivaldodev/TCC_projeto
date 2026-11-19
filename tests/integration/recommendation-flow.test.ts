@@ -14,6 +14,7 @@ import {
   LlmError,
   type LlmProvider,
 } from '../../src/modules/llm/llm-provider.js';
+import { serverInfoFixture } from '../fixtures/llm.js';
 
 void test(
   'HTTP to real queue and PostgreSQL generates without mutation and applies only confirmed decisions',
@@ -40,6 +41,7 @@ void test(
     const provider: LlmProvider = {
       healthCheck: () => Promise.resolve({ status: 'ready' }),
       getModelInfo: () => Promise.resolve({ model: config.LLM_MODEL }),
+      getServerInfo: () => Promise.resolve(serverInfoFixture),
       generateRecommendation: async (input, signal) => {
         calls++;
         if (pauseUntilShutdown) {

@@ -18,3 +18,11 @@ export function completion(content = '{"status":"ok"}') {
     usage: { prompt_tokens: 10, completion_tokens: 5 },
   };
 }
+export const serverInfoFixture = {
+  buildInfo: 'b0-fixture',
+  modelPath: '/models/fixture.gguf',
+  modelFile: 'fixture.gguf',
+  snapshotRevision: null,
+  contextSize: 4096,
+  defaultSampling: { temperature: 0.8, seed: -1 },
+};

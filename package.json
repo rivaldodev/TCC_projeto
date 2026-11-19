@@ -23,6 +23,7 @@
     "infra:check": "bun scripts/check-infrastructure.ts",
     "llm:check": "bun scripts/check-llm.ts",
     "recommendation:check": "bun scripts/check-recommendation-flow.ts",
+    "history:export": "bun scripts/export-history.ts",
     "db:generate": "bun node_modules/prisma/build/index.js generate",
     "db:validate": "bun node_modules/prisma/build/index.js validate",
     "db:migrate": "bun node_modules/prisma/build/index.js migrate deploy",
