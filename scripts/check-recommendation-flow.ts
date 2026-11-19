@@ -10,6 +10,11 @@ import { registerCore } from '../src/server/core.js';
 import { registerRecommendations } from '../src/server/recommendations-runtime.js';
 import { queueNames } from '../src/infrastructure/rabbitmq/contracts.js';
 import { createApiToken, hashApiToken } from '../src/modules/auth/token.js';
+import {
+  historyExportVersion,
+  toHistoryRecord,
+} from '../src/modules/history/export-record.js';
+import { loadHistory } from '../src/modules/history/history-query.js';
 
 const original = readConfig(process.env);
 assert.ok(
@@ -161,6 +166,24 @@ try {
     ).publishedAt,
   );
   assert.equal(summary.outboxConfirmed, true);
+  const [history] = (
+    await loadHistory(fixture.db, { requestId: created.id })
+  ).map((row) => toHistoryRecord(row, { includeContent: false }));
+  const attempt = history?.interactions.at(-1);
+  summary.history = {
+    exportVersion: historyExportVersion,
+    integrityIssues: history?.integrityIssues,
+    decision: history?.decision?.decision,
+    modelVersion: attempt?.modelVersion,
+    messagesSha256: Boolean(
+      z
+        .object({ messagesSha256: z.string().length(64) })
+        .safeParse(attempt?.parameters).success,
+    ),
+    rawOutput: attempt?.rawOutput,
+    tokens: [attempt?.promptTokens, attempt?.completionTokens],
+  };
+  assert.deepEqual(history?.integrityIssues, []);
 } finally {
   console.log(JSON.stringify(summary));
   try {
