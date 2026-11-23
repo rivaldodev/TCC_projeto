@@ -508,3 +508,17 @@ fieldset {
 .recommendation-actions strong {
   overflow-wrap: anywhere;
 }
+
+.plan-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 220px) 1fr auto;
+  gap: 12px;
+  align-items: end;
+  margin: 16px 0;
+}
+
+@media (max-width: 720px) {
+  .plan-form {
+    grid-template-columns: 1fr;
+  }
+}

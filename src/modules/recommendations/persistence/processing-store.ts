@@ -4,7 +4,14 @@ import type {
   RecommendationRequest,
 } from '../../../generated/prisma/client.js';
 import type { Database } from '../../../infrastructure/database/client.js';
-import type { GeneratedRecommendation } from '../application/generation-service.js';
+
+/** What a completed request stores: reorganization actions or validated plan items. */
+export interface StoredGeneration {
+  context: unknown;
+  proposal: unknown;
+  actions: unknown;
+  validationVersion: string;
+}
 
 export type ProcessingClaim = RecommendationRequest & {
   processingToken: string;
@@ -102,7 +109,7 @@ export class RecommendationProcessingStore {
 
   complete(
     claim: ProcessingClaim,
-    generated: GeneratedRecommendation,
+    generated: StoredGeneration,
     interaction: Prisma.LlmInteractionUpdateManyMutationInput,
   ): Promise<boolean> {
     return this.db.$transaction(async (transaction) => {

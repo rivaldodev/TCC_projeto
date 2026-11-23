@@ -24,6 +24,7 @@ const inputSchema = z.object({
       seed: z.int().min(0).max(2147483647),
     })
     .optional(),
+  maxTokens: z.int().min(1).max(8192).optional(),
   decodingSchema: z
     .strictObject({
       version: z.string().trim().min(1).max(100),
@@ -117,7 +118,8 @@ export class LlamaProvider implements LlmProvider {
       metric.promptVersion = parsed.data.promptVersion;
       const sampling = parsed.data.sampling;
       metric.temperature = sampling?.temperature ?? this.settings.temperature;
-      metric.maxTokens = sampling?.maxTokens ?? this.settings.maxTokens;
+      metric.maxTokens =
+        parsed.data.maxTokens ?? sampling?.maxTokens ?? this.settings.maxTokens;
       if (sampling) metric.seed = sampling.seed;
       let schema: unknown;
       try {

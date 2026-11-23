@@ -17,6 +17,15 @@ import {
   jsonValue,
 } from '../persistence/processing-store.js';
 import { RecommendationContextBuilder } from './context-builder.js';
+import { buildPlanContext, generatePlan } from './plan-generation.js';
+import {
+  planDecodingSchemaV1Version,
+  planMaxTokens,
+  taskPlanPromptVersionV1,
+} from '../../llm/prompts/task-plan.v1.js';
+import { planBlocksVersion } from '../domain/plan-blocks.js';
+import { planValidationVersion } from '../domain/validate-plan.js';
+import { loadPlanConditions } from '../persistence/agenda-loader.js';
 import {
   candidateSlots,
   candidateSlotsVersion,
@@ -83,11 +92,20 @@ export class RecommendationWorker {
     if (!claim) return;
     const started = performance.now();
     const trace: GenerationTrace = { structurallyValid: null };
+    const plan = claim.kind === 'PLAN';
     const parameters = {
-      decodingSchemaVersion: recommendationDecodingSchemaV2Version,
-      candidateSlotsVersion,
+      ...(plan
+        ? {
+            decodingSchemaVersion: planDecodingSchemaV1Version,
+            planBlocksVersion,
+            maxTokens: planMaxTokens,
+          }
+        : {
+            decodingSchemaVersion: recommendationDecodingSchemaV2Version,
+            candidateSlotsVersion,
+            maxTokens: this.settings.maxTokens,
+          }),
       temperature: this.settings.temperature,
-      maxTokens: this.settings.maxTokens,
       timeoutMs: this.settings.timeoutMs,
     };
     const began = await this.store.beginInteraction(claim, {
@@ -96,8 +114,12 @@ export class RecommendationWorker {
       userId: claim.userId,
       attempt: claim.attempts,
       model: this.settings.model || 'unconfigured',
-      promptVersion: taskRecommendationPromptVersionV6,
-      validationVersion: recommendationValidationVersion,
+      promptVersion: plan
+        ? taskPlanPromptVersionV1
+        : taskRecommendationPromptVersionV6,
+      validationVersion: plan
+        ? planValidationVersion
+        : recommendationValidationVersion,
       parameters,
       runtime: runtimeDescription(),
       hardware: hardwareDescription(),
@@ -112,6 +134,64 @@ export class RecommendationWorker {
         where: { id: claim.userId },
         select: { timezone: true, hobbies: true },
       });
+      const recordInput = async (input: unknown) => {
+        await this.db.llmInteraction.updateMany({
+          where: {
+            requestId: claim.id,
+            attempt: claim.attempts,
+            finishedAt: null,
+          },
+          data: {
+            input: jsonValue(input),
+            modelVersion: jsonValue(
+              await serverSnapshot(this.provider, combined),
+            ),
+          },
+        });
+      };
+      const traced = tracedProvider(this.provider, trace);
+      if (plan) {
+        const readConditions = () =>
+          agendaTransaction(this.db, this.schema, claim.userId, (transaction) =>
+            loadPlanConditions(transaction, claim.userId, unavailable),
+          );
+        const conditions = await readConditions();
+        const context = buildPlanContext(
+          {
+            horizon: {
+              from: claim.horizonFrom.toISOString(),
+              to: claim.horizonTo.toISOString(),
+            },
+            unavailable,
+            additionalContext: claim.additionalContext,
+            hobbies: owner.hobbies,
+            categories: conditions.categories,
+          },
+          conditions,
+        );
+        await recordInput(context);
+        const generated = await generatePlan(
+          traced,
+          context,
+          readConditions,
+          combined,
+        );
+        await this.store.complete(
+          claim,
+          {
+            context: generated.context,
+            proposal: generated.proposal,
+            actions: generated.items,
+            validationVersion: planValidationVersion,
+          },
+          {
+            ...interactionResult(),
+            semanticallyValid: generated.dropped.length === 0,
+          },
+        );
+        return;
+      }
+      if (!claim.affectedTaskId) throw new Error('INVALID_REQUEST_KIND');
       const context = await this.builder.build({
         userId: claim.userId,
         taskId: claim.affectedTaskId,
@@ -128,21 +208,9 @@ export class RecommendationWorker {
         );
       // Candidates come from the agenda now; the answer is validated again against a fresh read.
       context.candidateSlots = candidateSlots(context, await readConditions());
-      await this.db.llmInteraction.updateMany({
-        where: {
-          requestId: claim.id,
-          attempt: claim.attempts,
-          finishedAt: null,
-        },
-        data: {
-          input: jsonValue(context),
-          modelVersion: jsonValue(
-            await serverSnapshot(this.provider, combined),
-          ),
-        },
-      });
+      await recordInput(context);
       const service = new RecommendationGenerationService(
-        tracedProvider(this.provider, trace),
+        traced,
         taskRecommendationInputV6,
       );
       const generated = await service.generate(

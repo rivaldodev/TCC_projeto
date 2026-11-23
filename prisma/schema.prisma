@@ -10,6 +10,11 @@ datasource db {
   provider = "postgresql"
 }
 
+enum RecommendationKind {
+  REORGANIZE
+  PLAN
+}
+
 enum TaskStatus {
   PENDING
   IN_PROGRESS
@@ -121,7 +126,8 @@ enum RecommendationDecisionType {
 model RecommendationRequest {
   id String @id @default(uuid()) @db.Uuid
   userId String @db.Uuid
-  affectedTaskId String @db.Uuid
+  kind RecommendationKind @default(REORGANIZE)
+  affectedTaskId String? @db.Uuid
   status RecommendationRequestStatus @default(PENDING)
   horizonFrom DateTime @db.Timestamptz(3)
   horizonTo DateTime @db.Timestamptz(3)
@@ -137,7 +143,7 @@ model RecommendationRequest {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   completedAt DateTime? @db.Timestamptz(3)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  affectedTask Task @relation(fields: [affectedTaskId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
+  affectedTask Task? @relation(fields: [affectedTaskId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
   outbox RecommendationOutbox?
   recommendation Recommendation?
   interactions LlmInteraction[]
@@ -146,6 +152,7 @@ model RecommendationRequest {
   @@index([userId, createdAt, id])
   @@index([affectedTaskId, userId])
   @@index([status, processingLeaseUntil])
+  @@index([userId, kind, createdAt])
 }
 
 model RecommendationOutbox {
@@ -182,6 +189,7 @@ model RecommendationDecision {
   userId String @db.Uuid
   decision RecommendationDecisionType
   confirmed Boolean @default(false)
+  selectedItems Int[] @default([])
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   recommendation Recommendation @relation(fields: [recommendationId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Restrict)
   @@unique([recommendationId, userId])
