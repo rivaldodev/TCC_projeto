@@ -7,6 +7,14 @@ import {
   taskRecommendationInputV4,
   taskRecommendationPromptVersionV4,
 } from '../../llm/prompts/task-recommendation.v4.js';
+import {
+  taskRecommendationInputV5,
+  taskRecommendationPromptVersionV5,
+} from '../../llm/prompts/task-recommendation.v5.js';
+import {
+  candidateSlots,
+  candidateSlotsVersion,
+} from '../../recommendations/domain/candidate-slots.js';
 import { experimentProfileV1 } from '../scenarios/experiment-profile.v1.js';
 import { recommendationDecodingSchemaV1 } from '../../llm/prompts/recommendation-decoding.v1.js';
 import { RecommendationGenerationService } from '../../recommendations/application/generation-service.js';
@@ -45,7 +53,7 @@ export interface ExperimentPlan {
   /** Use this repetition's seed for every repetition (determinism check, EXP-000). */
   seedRepetition?: number;
   /** v3 reproduces EXP-001; v4 adds the fixed experiment profile's hobbies (EXP-002, DEC-060). */
-  prompt?: 'v3' | 'v4';
+  prompt?: 'v3' | 'v4' | 'v5';
 }
 
 const prompts = {
@@ -53,11 +61,19 @@ const prompts = {
     version: taskRecommendationPromptVersionV3,
     input: taskRecommendationInputV3,
     profile: null,
+    candidates: false,
   },
   v4: {
     version: taskRecommendationPromptVersionV4,
     input: taskRecommendationInputV4,
     profile: experimentProfileV1,
+    candidates: false,
+  },
+  v5: {
+    version: taskRecommendationPromptVersionV5,
+    input: taskRecommendationInputV5,
+    profile: experimentProfileV1,
+    candidates: true,
   },
 } as const;
 
@@ -133,6 +149,8 @@ export class ExperimentRunner {
     const prompt = prompts[plan.prompt ?? 'v3'];
     const { context, conditions } = scenarioInputs(scenario.definition.fixture);
     if (prompt.profile) context.hobbies = [...prompt.profile.hobbies];
+    if (prompt.candidates)
+      context.candidateSlots = candidateSlots(context, conditions);
     const deadline = AbortSignal.timeout(this.settings.timeoutMs);
     let modelVersion: unknown = null;
     let validatedActions: ExperimentResultInput['validatedActions'] = null;
@@ -180,6 +198,7 @@ export class ExperimentRunner {
           ? {}
           : { seedRepetition: plan.seedRepetition }),
         ...(prompt.profile ? { profileVersion: prompt.profile.version } : {}),
+        ...(prompt.candidates ? { candidateSlotsVersion } : {}),
         ...(trace.messagesSha256 === undefined
           ? {}
           : { messagesSha256: trace.messagesSha256 }),

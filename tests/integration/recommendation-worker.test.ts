@@ -61,10 +61,13 @@ void test(
         getServerInfo: () => Promise.resolve(serverInfoFixture),
         async generateRecommendation<T>(input: GenerationInput<T>) {
           calls++;
-          assert.equal(input.promptVersion, 'task-recommendation-v4');
+          assert.equal(input.promptVersion, 'task-recommendation-v5');
           assert.match(input.messages[0]?.content ?? '', /unavailable/);
           assert.ok(
             (input.messages[1]?.content ?? '').includes('"hobbies":[]'),
+          );
+          assert.ok(
+            (input.messages[1]?.content ?? '').includes('"candidateSlots":['),
           );
           const output = await run();
           return {
@@ -121,7 +124,7 @@ void test(
         assert.equal(saved.interactions[0]?.promptTokens, 20);
         assert.equal(
           saved.interactions[0]?.promptVersion,
-          'task-recommendation-v4',
+          'task-recommendation-v5',
         );
         assert.deepEqual(
           saved.interactions[0]?.modelVersion,

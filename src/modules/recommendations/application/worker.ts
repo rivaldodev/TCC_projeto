@@ -5,9 +5,9 @@ import { agendaTransaction } from '../../../infrastructure/database/agenda-trans
 import type { Database } from '../../../infrastructure/database/client.js';
 import type { LlmProvider } from '../../llm/llm-provider.js';
 import {
-  taskRecommendationInputV4,
-  taskRecommendationPromptVersionV4,
-} from '../../llm/prompts/task-recommendation.v4.js';
+  taskRecommendationInputV5,
+  taskRecommendationPromptVersionV5,
+} from '../../llm/prompts/task-recommendation.v5.js';
 import { recommendationDecodingSchemaV1 } from '../../llm/prompts/recommendation-decoding.v1.js';
 import { PrismaPreferenceRepository } from '../../preferences/persistence/prisma-preference-repository.js';
 import { PrismaTaskRepository } from '../../tasks/persistence/prisma-task-repository.js';
@@ -17,6 +17,10 @@ import {
   jsonValue,
 } from '../persistence/processing-store.js';
 import { RecommendationContextBuilder } from './context-builder.js';
+import {
+  candidateSlots,
+  candidateSlotsVersion,
+} from '../domain/candidate-slots.js';
 import {
   RecommendationGenerationService,
   recommendationValidationVersion,
@@ -81,6 +85,7 @@ export class RecommendationWorker {
     const trace: GenerationTrace = { structurallyValid: null };
     const parameters = {
       decodingSchemaVersion: recommendationDecodingSchemaV1.version,
+      candidateSlotsVersion,
       temperature: this.settings.temperature,
       maxTokens: this.settings.maxTokens,
       timeoutMs: this.settings.timeoutMs,
@@ -91,7 +96,7 @@ export class RecommendationWorker {
       userId: claim.userId,
       attempt: claim.attempts,
       model: this.settings.model || 'unconfigured',
-      promptVersion: taskRecommendationPromptVersionV4,
+      promptVersion: taskRecommendationPromptVersionV5,
       validationVersion: recommendationValidationVersion,
       parameters,
       runtime: runtimeDescription(),
@@ -117,6 +122,12 @@ export class RecommendationWorker {
       });
       context.unavailable = unavailable;
       context.hobbies = owner.hobbies;
+      const readConditions = () =>
+        agendaTransaction(this.db, this.schema, claim.userId, (transaction) =>
+          loadValidationConditions(transaction, claim.userId, unavailable),
+        );
+      // Candidates come from the agenda now; the answer is validated again against a fresh read.
+      context.candidateSlots = candidateSlots(context, await readConditions());
       await this.db.llmInteraction.updateMany({
         where: {
           requestId: claim.id,
@@ -132,14 +143,11 @@ export class RecommendationWorker {
       });
       const service = new RecommendationGenerationService(
         tracedProvider(this.provider, trace),
-        taskRecommendationInputV4,
+        taskRecommendationInputV5,
       );
       const generated = await service.generate(
         context,
-        () =>
-          agendaTransaction(this.db, this.schema, claim.userId, (transaction) =>
-            loadValidationConditions(transaction, claim.userId, unavailable),
-          ),
+        readConditions,
         combined,
       );
       await this.store.complete(claim, generated, {

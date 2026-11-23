@@ -38,7 +38,7 @@ const summary: Record<string, unknown> = {
   kind: 'operational verification, not experiment',
   runtime: process.versions.bun,
   model: config.LLM_MODEL,
-  promptVersion: 'task-recommendation-v4',
+  promptVersion: 'task-recommendation-v5',
   validationVersion: 'recommendation-validation-v1',
   decodingSchemaVersion: 'recommendation-decoding-v1',
   timeoutMs: config.LLM_TIMEOUT,

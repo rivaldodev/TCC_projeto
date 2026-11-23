@@ -20,6 +20,9 @@ export interface RecommendationContext {
   unavailable?: { from: string; to: string }[];
   /** Interests from the user's profile; sent from prompt v4 on (DEC-060). */
   hobbies?: string[] | undefined;
+  /** Validator-approved starts for affectedTaskId; sent from prompt v5 on (DEC-061). */
+  candidateSlots?:
+    { scheduledAt: string; inPreferredWindow: boolean }[] | undefined;
   version: 1;
   timezone: string;
   horizon: { from: string; to: string };
