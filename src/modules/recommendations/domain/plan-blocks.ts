@@ -5,11 +5,15 @@ import { planBlockMinutes, type PlanBlock, type PlanContext } from './plan.js';
 import { itemProblem, type PlanConditions } from './validate-plan.js';
 
 /**
- * Free one-hour blocks for a plan (DEC-063). Each block passes the same item check the
+ * Free one-hour blocks for a plan (DEC-063).
+ * v3: blocks are at least 2 h apart (one free hour between any two) and preferred-window blocks
+ * come first. In EXP-006 (v2) the model took the first N consecutive blocks in 24 of 25 day plans,
+ * piling the morning and breaking MINIMUM_GAP; the spacing now comes from the system. Each block passes the same item check the
  * validator applies, without a category; category-scoped constraints are checked per item.
  * Blocks start on whole local hours inside the waking window below.
  */
-export const planBlocksVersion = 'plan-blocks-v2';
+export const planBlocksVersion = 'plan-blocks-v3';
+const minSpacingMs = 2 * 3600000;
 const firstHour = 7;
 const lastStartHour = 21;
 /** v1 sent 40 (20 preferred); fewer blocks shorten the prompt (EXP-005 timeout). */
@@ -39,20 +43,25 @@ export function planBlocks(
       valid.push(describe(start, context.timezone, conditions));
     }
   }
+  const isPreferred = (block: PlanBlock) =>
+    block.inPreferredWindow || block.preferredCategoryIds.length > 0;
+  const taken: number[] = [];
+  const spaced = (block: PlanBlock) => {
+    const start = Date.parse(block.scheduledAt);
+    if (taken.some((other) => Math.abs(other - start) < minSpacingMs))
+      return false;
+    taken.push(start);
+    return true;
+  };
   const preferred = valid
-    .filter(
-      (block) => block.inPreferredWindow || block.preferredCategoryIds.length,
-    )
+    .filter(isPreferred)
+    .filter(spaced)
     .slice(0, maxPreferred);
-  const chosen = new Set(preferred);
   const others = spread(
-    valid.filter((block) => !chosen.has(block)),
+    valid.filter((block) => !isPreferred(block)).filter(spaced),
     maxBlocks - preferred.length,
   );
-  return [...preferred, ...others].sort(
-    (left, right) =>
-      Date.parse(left.scheduledAt) - Date.parse(right.scheduledAt),
-  );
+  return [...preferred, ...others];
 }
 
 function describe(

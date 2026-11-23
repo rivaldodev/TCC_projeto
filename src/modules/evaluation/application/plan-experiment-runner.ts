@@ -2,8 +2,8 @@ import type { LlmProvider } from '../../llm/llm-provider.js';
 import {
   planDecodingSchemaV2Version,
   planMaxTokensV2,
-  taskPlanPromptVersionV2,
 } from '../../llm/prompts/task-plan.v2.js';
+import { taskPlanPromptVersionV3 } from '../../llm/prompts/task-plan.v3.js';
 import {
   buildPlanContext,
   generatePlan,
@@ -143,6 +143,7 @@ export class PlanExperimentRunner {
         () => Promise.resolve(conditions),
         deadline,
         sampling,
+        this.settings.timeoutMs,
       );
       dropped = generated.dropped;
       if (dropped.length) errorCode = `PLAN_DROPPED_${dropped[0]?.code ?? ''}`;
@@ -160,7 +161,7 @@ export class PlanExperimentRunner {
       seed,
       model: this.settings.model || 'unconfigured',
       modelVersion,
-      promptVersion: taskPlanPromptVersionV2,
+      promptVersion: taskPlanPromptVersionV3,
       validationVersion: planValidationVersion,
       parameters: {
         protocolVersion: experimentProtocolV1.version,

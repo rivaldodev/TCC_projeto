@@ -45,7 +45,7 @@ try {
     const runner = new PlanExperimentRunner(
       new PrismaExperimentRepository(db),
       provider,
-      { model: config.LLM_MODEL, timeoutMs: config.LLM_TIMEOUT },
+      { model: config.LLM_MODEL, timeoutMs: config.PLAN_LLM_TIMEOUT },
     );
     const repetitions = args.repetitions ?? experimentProtocolV1.repetitions;
     process.stdout.write(

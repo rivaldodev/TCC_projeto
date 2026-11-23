@@ -124,6 +124,13 @@ const configSchema = z.object({
   LLM_MODEL: z.string().default(''),
   LLM_API_KEY: z.string().default(''),
   LLM_TIMEOUT: z.coerce.number().int().min(100).max(600000).default(60000),
+  /** Plans generate several items; EXP-006 showed weeks reaching 120 s (DEC-063). */
+  PLAN_LLM_TIMEOUT: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .max(600000)
+    .default(180000),
   LLM_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.2),
   LLM_MAX_TOKENS: z.coerce.number().int().min(1).max(32768).default(512),
   LLM_MAX_RESPONSE_BYTES: z.coerce

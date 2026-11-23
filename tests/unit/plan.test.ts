@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planScenarioSetV1 } from '../../src/modules/evaluation/scenarios/plan-scenario-set.v1.js';
 import { taskPlanInputV1 } from '../../src/modules/llm/prompts/task-plan.v1.js';
+import { taskPlanInputV3 } from '../../src/modules/llm/prompts/task-plan.v3.js';
 import {
   planProposalFromOutput,
   taskPlanInputV2,
@@ -77,13 +78,14 @@ function proposal(items: ReturnType<typeof item>[]) {
   return { items, summary: 'Plano', justification: 'Blocos livres' };
 }
 
-void test('an empty day offers one-hour blocks on whole hours from 07:00 to 21:00', () => {
+void test('an empty day offers one-hour blocks two hours apart from 07:00 to 21:00 (plan-blocks-v3)', () => {
   const { context } = dayPlan();
   assert.equal(context.period, 'DAY');
   assert.equal(context.maxItems, 6);
-  assert.equal(context.blocks.length, 15);
-  assert.equal(context.blocks[0]?.scheduledAt, '2026-11-24T07:00:00-03:00');
-  assert.equal(context.blocks.at(-1)?.scheduledAt, '2026-11-24T21:00:00-03:00');
+  assert.deepEqual(
+    context.blocks.map((block) => block.scheduledAt.slice(11, 16)),
+    ['07:00', '09:00', '11:00', '13:00', '15:00', '17:00', '19:00', '21:00'],
+  );
 });
 
 void test('avoid windows, existing tasks and preferred windows shape the blocks', () => {
@@ -122,8 +124,14 @@ void test('avoid windows, existing tasks and preferred windows shape the blocks'
   );
   assert.deepEqual(
     preferred.map((block) => block.scheduledAt.slice(11, 16)),
-    ['18:00', '19:00'],
+    ['18:00'],
   );
+  // The preferred block comes first; the rest keep two hours from it and from each other.
+  assert.equal(context.blocks[0], preferred[0]);
+  const instants = context.blocks.map((block) => Date.parse(block.scheduledAt));
+  for (const [index, start] of instants.entries())
+    for (const other of instants.slice(index + 1))
+      assert.ok(Math.abs(other - start) >= 7200000);
   assert.equal(context.tasks.length, 1);
 });
 
@@ -296,4 +304,18 @@ void test('plan scenarios have free blocks exactly when suggestions are expected
     );
     assert.ok(context.blocks.length <= 24, scenario.code);
   }
+});
+
+void test('v3 keeps the v2 grammar and tells the model the part of the day of each block', () => {
+  const { context } = dayPlan();
+  const input = taskPlanInputV3(context);
+  assert.equal(input.promptVersion, 'task-plan-v3');
+  assert.equal(input.decodingSchema.version, 'plan-decoding-v2');
+  const view = JSON.parse(input.messages[1]?.content ?? '{}') as {
+    blocks: { at: string; turno: string }[];
+  };
+  assert.deepEqual(
+    view.blocks.map((block) => block.turno),
+    ['manhã', 'manhã', 'manhã', 'tarde', 'tarde', 'tarde', 'noite', 'noite'],
+  );
 });

@@ -21,8 +21,8 @@ import { buildPlanContext, generatePlan } from './plan-generation.js';
 import {
   planDecodingSchemaV2Version,
   planMaxTokensV2,
-  taskPlanPromptVersionV2,
 } from '../../llm/prompts/task-plan.v2.js';
+import { taskPlanPromptVersionV3 } from '../../llm/prompts/task-plan.v3.js';
 import { planBlocksVersion } from '../domain/plan-blocks.js';
 import { planValidationVersion } from '../domain/validate-plan.js';
 import { loadPlanConditions } from '../persistence/agenda-loader.js';
@@ -46,6 +46,8 @@ import {
 
 export interface RecommendationWorkerSettings {
   timeoutMs: number;
+  /** Defaults to timeoutMs. */
+  planTimeoutMs?: number;
   leaseMs: number;
   maxAttempts: number;
   model: string;
@@ -73,7 +75,11 @@ export class RecommendationWorker {
     private readonly settings: RecommendationWorkerSettings,
     private readonly provider: LlmProvider,
   ) {
-    if (settings.leaseMs <= settings.timeoutMs || settings.maxAttempts < 1)
+    if (
+      settings.leaseMs <=
+        Math.max(settings.timeoutMs, settings.planTimeoutMs ?? 0) ||
+      settings.maxAttempts < 1
+    )
       throw new Error('INVALID_RECOMMENDATION_WORKER_SETTINGS');
     this.store = new RecommendationProcessingStore(db);
     this.builder = new RecommendationContextBuilder(
@@ -93,6 +99,9 @@ export class RecommendationWorker {
     const started = performance.now();
     const trace: GenerationTrace = { structurallyValid: null };
     const plan = claim.kind === 'PLAN';
+    const timeoutMs = plan
+      ? (this.settings.planTimeoutMs ?? this.settings.timeoutMs)
+      : this.settings.timeoutMs;
     const parameters = {
       ...(plan
         ? {
@@ -106,7 +115,7 @@ export class RecommendationWorker {
             maxTokens: this.settings.maxTokens,
           }),
       temperature: this.settings.temperature,
-      timeoutMs: this.settings.timeoutMs,
+      timeoutMs,
     };
     const began = await this.store.beginInteraction(claim, {
       id: randomUUID(),
@@ -115,7 +124,7 @@ export class RecommendationWorker {
       attempt: claim.attempts,
       model: this.settings.model || 'unconfigured',
       promptVersion: plan
-        ? taskPlanPromptVersionV2
+        ? taskPlanPromptVersionV3
         : taskRecommendationPromptVersionV6,
       validationVersion: plan
         ? planValidationVersion
@@ -126,7 +135,7 @@ export class RecommendationWorker {
       input: {},
     });
     if (!began) return;
-    const deadline = AbortSignal.timeout(this.settings.timeoutMs);
+    const deadline = AbortSignal.timeout(timeoutMs);
     const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
     try {
       const unavailable = unavailableSchema.parse(claim.unavailable);
@@ -175,6 +184,8 @@ export class RecommendationWorker {
           context,
           readConditions,
           combined,
+          undefined,
+          timeoutMs,
         );
         await this.store.complete(
           claim,

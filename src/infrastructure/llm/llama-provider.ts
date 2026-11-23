@@ -25,6 +25,7 @@ const inputSchema = z.object({
     })
     .optional(),
   maxTokens: z.int().min(1).max(8192).optional(),
+  timeoutMs: z.int().min(100).max(600000).optional(),
   decodingSchema: z
     .strictObject({
       version: z.string().trim().min(1).max(100),
@@ -134,7 +135,10 @@ export class LlamaProvider implements LlmProvider {
         throw new LlmError('LLM_INVALID_INPUT');
       }
       const raw = await requestJson(
-        this.settings,
+        {
+          ...this.settings,
+          timeoutMs: parsed.data.timeoutMs ?? this.settings.timeoutMs,
+        },
         '/v1/chat/completions',
         {
           model: this.settings.model,

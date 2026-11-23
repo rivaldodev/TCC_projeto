@@ -4,10 +4,8 @@ import {
   type LlmProvider,
   type SamplingParameters,
 } from '../../llm/llm-provider.js';
-import {
-  planProposalFromOutput,
-  taskPlanInputV2,
-} from '../../llm/prompts/task-plan.v2.js';
+import { planProposalFromOutput } from '../../llm/prompts/task-plan.v2.js';
+import { taskPlanInputV3 } from '../../llm/prompts/task-plan.v3.js';
 import { occupiesAgenda } from '../../tasks/domain/task.js';
 import { planBlocks } from '../domain/plan-blocks.js';
 import {
@@ -83,11 +81,16 @@ export async function generatePlan(
   readCurrentConditions: () => Promise<PlanConditions>,
   signal?: AbortSignal,
   sampling?: SamplingParameters,
+  timeoutMs?: number,
 ): Promise<GeneratedPlan> {
   if (signal?.aborted) throw new LlmError('LLM_CANCELLED');
   const snapshot = structuredClone(context);
   const result = await provider.generateRecommendation(
-    { ...taskPlanInputV2(snapshot), ...(sampling ? { sampling } : {}) },
+    {
+      ...taskPlanInputV3(snapshot),
+      ...(sampling ? { sampling } : {}),
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    },
     signal,
   );
   if (signal?.aborted) throw new LlmError('LLM_CANCELLED');

@@ -60,7 +60,7 @@ void test(
       getModelInfo: () => Promise.resolve({ model: settings.model }),
       getServerInfo: () => Promise.resolve(serverInfoFixture),
       generateRecommendation<T>(generation: GenerationInput<T>) {
-        assert.equal(generation.promptVersion, 'task-plan-v2');
+        assert.equal(generation.promptVersion, 'task-plan-v3');
         assert.equal(generation.maxTokens, 768);
         const decoding = generation.decodingSchema?.schema as unknown as
           PlanDecoding | undefined;
@@ -102,7 +102,7 @@ void test(
     await new RecommendationWorker(db, schema, settings, provider).handle(
       created.id,
     );
-    assert.equal(seen.length, 15);
+    assert.equal(seen.length, 8);
     const done = await repository.get(user.id, created.id);
     assert.equal(done.status, 'COMPLETED');
     const plan = done.recommendation;
@@ -116,7 +116,7 @@ void test(
     const interaction = await db.llmInteraction.findFirstOrThrow({
       where: { requestId: created.id },
     });
-    assert.equal(interaction.promptVersion, 'task-plan-v2');
+    assert.equal(interaction.promptVersion, 'task-plan-v3');
     assert.equal(interaction.validationVersion, 'plan-validation-v1');
     assert.equal(interaction.semanticallyValid, false);
     assert.equal(await db.task.count({ where: { userId: user.id } }), 0);
