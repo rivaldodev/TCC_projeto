@@ -57,6 +57,8 @@ export const storedContextSchema = z.strictObject({
   preferences: z.array(preferenceSchema).max(100),
   additionalContext: z.string().max(2000),
   unavailable: unavailableSchema.default([]),
+  /** Present from prompt v4 on (DEC-060); older snapshots have no hobbies. */
+  hobbies: z.array(z.string().min(1).max(60)).max(10).optional(),
 });
 const actionsSchema = z
   .array(

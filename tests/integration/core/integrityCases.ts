@@ -74,6 +74,8 @@ export async function integrityCases(t: TestContext, context: CoreApi) {
       const me = await request(user.token, 'GET', '/api/me');
       assert.equal(me.statusCode, 200);
       assert.deepEqual(me.json(), {
+        username: null,
+        hobbies: [],
         id: user.id,
         name: user.name,
         timezone: user.timezone,

@@ -37,7 +37,7 @@ void test('API clears session on unauthorized responses and accepts empty deleti
   });
   await assert.rejects(
     api.request('/me', z.object({ name: z.string() })),
-    /Token inválido/,
+    /Sessão inválida/,
   );
   assert.equal(cleared, true);
   assert.equal(

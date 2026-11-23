@@ -33,6 +33,13 @@ services:
       RECOMMENDATION_RATE_PREFIX: ${RECOMMENDATION_RATE_PREFIX:-recommendation-rate}
       RECOMMENDATION_POLL_MS: ${RECOMMENDATION_POLL_MS:-1000}
       RECOMMENDATION_MAX_ATTEMPTS: ${RECOMMENDATION_MAX_ATTEMPTS:-3}
+      # Contas (DEC-060). A aplicação só é alcançada pelo proxy do Coolify, então o IP do
+      # cliente vem do X-Forwarded-For; sem isso, o limite por IP valeria para todos juntos.
+      TRUST_PROXY: ${TRUST_PROXY:-true}
+      AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-10}
+      AUTH_RATE_WINDOW_SECONDS: ${AUTH_RATE_WINDOW_SECONDS:-900}
+      AUTH_RATE_PREFIX: ${AUTH_RATE_PREFIX:-auth-rate}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
       LLM_BASE_URL: ${LLM_BASE_URL:-http://gemma4_tcc:8080}
       LLM_MODEL: ${LLM_MODEL:-gemma4}
       LLM_API_KEY: ${LLM_API_KEY:-}

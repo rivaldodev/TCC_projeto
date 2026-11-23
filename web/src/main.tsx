@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Api, errorText, userSchema } from './api';
+import { Api, errorText, removed } from './api';
 import type { Category, User } from './api';
 import { Tasks } from './tasks';
 import { Settings } from './settings';
-import { ErrorNotice, useAction } from './ui';
+import { ErrorNotice } from './ui';
+import { Login } from './login';
+import { Profile } from './profile';
 import './style.css';
 
 function App() {
@@ -12,68 +14,32 @@ function App() {
     token: string;
     user: User;
   } | null>(null);
-  const [token, setToken] = useState('');
   const [page, setPage] = useState('tasks');
   const [categories, setCategories] = useState<Category[]>([]);
   const [notice, setNotice] = useState('');
-  const action = useAction();
   const api = useMemo(
     () =>
       session
         ? new Api(session.token, () => {
             setSession(null);
             setCategories([]);
-            setNotice('Acesso encerrado. Informe seu token novamente.');
+            setNotice('Sessão encerrada. Entre novamente.');
           })
         : null,
     [session],
   );
   if (!session || !api)
     return (
-      <main className="login">
-        <p className="eyebrow">Gerenciamento pessoal</p>
-        <h1>Acessar tarefas</h1>
-        <p>
-          Informe o token individual fornecido no provisionamento do seu
-          usuário.
-        </p>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void action.run(async () => {
-              const value = token.trim();
-              const client = new Api(value, () => undefined);
-              const user = await client.request('/me', userSchema);
-              new Intl.DateTimeFormat('pt-BR', { timeZone: user.timezone });
-              const items = await client.categories();
-              setCategories(items);
-              setSession({ token: value, user });
-              setToken('');
-              setNotice('');
-            });
-          }}
-        >
-          <label>
-            Token de acesso
-            <input
-              type="password"
-              autoComplete="off"
-              required
-              value={token}
-              onChange={(event) => setToken(event.target.value)}
-              disabled={action.busy}
-            />
-          </label>
-          <ErrorNotice message={action.error || notice} />
-          <button className="primary" disabled={action.busy}>
-            {action.busy ? 'Verificando…' : 'Entrar'}
-          </button>
-        </form>
-        <p className="hint">
-          O token fica apenas na memória desta página. Ao recarregar ou sair,
-          será necessário entrar novamente.
-        </p>
-      </main>
+      <Login
+        notice={notice}
+        onSession={async (grant) => {
+          new Intl.DateTimeFormat('pt-BR', { timeZone: grant.user.timezone });
+          const client = new Api(grant.token, () => undefined);
+          setCategories(await client.categories());
+          setSession({ token: grant.token, user: grant.user });
+          setNotice('');
+        }}
+      />
     );
   async function refreshCategories() {
     if (!api) return;
@@ -102,12 +68,22 @@ function App() {
           >
             Preferências e categorias
           </button>
+          <button
+            aria-current={page === 'profile' ? 'page' : undefined}
+            onClick={() => setPage('profile')}
+          >
+            Perfil
+          </button>
         </nav>
         <div className="identity">
           <strong>{session.user.name}</strong>
-          <span>{session.user.timezone}</span>
+          <span>{session.user.username ?? session.user.timezone}</span>
           <button
             onClick={() => {
+              // The server forgets the session; leaving works even if that call fails.
+              void api
+                .request('/auth/logout', removed, 'POST')
+                .catch(() => undefined);
               setSession(null);
               setCategories([]);
               setPage('tasks');
@@ -124,6 +100,12 @@ function App() {
             api={api}
             categories={categories}
             zone={session.user.timezone}
+          />
+        ) : page === 'profile' ? (
+          <Profile
+            api={api}
+            user={session.user}
+            onSaved={(user) => setSession({ token: session.token, user })}
           />
         ) : (
           <Settings

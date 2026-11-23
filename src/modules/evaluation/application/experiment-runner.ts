@@ -3,6 +3,11 @@ import {
   taskRecommendationInputV3,
   taskRecommendationPromptVersionV3,
 } from '../../llm/prompts/task-recommendation.v3.js';
+import {
+  taskRecommendationInputV4,
+  taskRecommendationPromptVersionV4,
+} from '../../llm/prompts/task-recommendation.v4.js';
+import { experimentProfileV1 } from '../scenarios/experiment-profile.v1.js';
 import { recommendationDecodingSchemaV1 } from '../../llm/prompts/recommendation-decoding.v1.js';
 import { RecommendationGenerationService } from '../../recommendations/application/generation-service.js';
 import {
@@ -39,7 +44,22 @@ export interface ExperimentPlan {
   repetitions: number;
   /** Use this repetition's seed for every repetition (determinism check, EXP-000). */
   seedRepetition?: number;
+  /** v3 reproduces EXP-001; v4 adds the fixed experiment profile's hobbies (EXP-002, DEC-060). */
+  prompt?: 'v3' | 'v4';
 }
+
+const prompts = {
+  v3: {
+    version: taskRecommendationPromptVersionV3,
+    input: taskRecommendationInputV3,
+    profile: null,
+  },
+  v4: {
+    version: taskRecommendationPromptVersionV4,
+    input: taskRecommendationInputV4,
+    profile: experimentProfileV1,
+  },
+} as const;
 
 export interface ExecutionSummary {
   scenario: string;
@@ -110,7 +130,9 @@ export class ExperimentRunner {
     const started = performance.now();
     const sampling = protocolSampling(seed);
     const trace: GenerationTrace = { structurallyValid: null };
+    const prompt = prompts[plan.prompt ?? 'v3'];
     const { context, conditions } = scenarioInputs(scenario.definition.fixture);
+    if (prompt.profile) context.hobbies = [...prompt.profile.hobbies];
     const deadline = AbortSignal.timeout(this.settings.timeoutMs);
     let modelVersion: unknown = null;
     let validatedActions: ExperimentResultInput['validatedActions'] = null;
@@ -119,7 +141,7 @@ export class ExperimentRunner {
       modelVersion = await serverSnapshot(this.provider, deadline);
       const service = new RecommendationGenerationService(
         tracedProvider(this.provider, trace),
-        (snapshot) => ({ ...taskRecommendationInputV3(snapshot), sampling }),
+        (snapshot) => ({ ...prompt.input(snapshot), sampling }),
       );
       const generated = await service.generate(
         context,
@@ -144,7 +166,7 @@ export class ExperimentRunner {
       seed,
       model: this.settings.model || 'unconfigured',
       modelVersion,
-      promptVersion: taskRecommendationPromptVersionV3,
+      promptVersion: prompt.version,
       validationVersion: recommendationValidationVersion,
       parameters: {
         protocolVersion: experimentProtocolV1.version,
@@ -157,6 +179,7 @@ export class ExperimentRunner {
         ...(plan.seedRepetition === undefined
           ? {}
           : { seedRepetition: plan.seedRepetition }),
+        ...(prompt.profile ? { profileVersion: prompt.profile.version } : {}),
         ...(trace.messagesSha256 === undefined
           ? {}
           : { messagesSha256: trace.messagesSha256 }),
@@ -203,7 +226,8 @@ function checkPlan(plan: ExperimentPlan): void {
     !codes.length ||
     new Set(codes).size !== codes.length ||
     (plan.seedRepetition !== undefined &&
-      (!Number.isInteger(plan.seedRepetition) || plan.seedRepetition < 1))
+      (!Number.isInteger(plan.seedRepetition) || plan.seedRepetition < 1)) ||
+    (plan.prompt !== undefined && !(plan.prompt in prompts))
   )
     throw new Error('INVALID_EXPERIMENT_PLAN');
 }
