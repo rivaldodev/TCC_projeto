@@ -69,6 +69,10 @@ const messages: Record<string, string> = {
   CATEGORY_IN_USE: 'Essa categoria está em uso e não pode ser excluída.',
   INVALID_INPUT: 'Confira os campos informados.',
   INVALID_CATEGORY: 'A categoria não está mais disponível.',
+  PLAN_ITEMS_REQUIRED: 'Selecione ao menos uma sugestão para criar.',
+  PLAN_INVALID_SELECTION: 'A seleção não corresponde às sugestões do plano.',
+  PLAN_ITEM_STALE:
+    'Uma sugestão selecionada não cabe mais na agenda atual. Nada foi criado; gere um novo plano.',
   TASK_NOT_FOUND: 'A tarefa não está mais disponível.',
   CONCURRENT_CHANGE:
     'Houve uma alteração simultânea. Atualize os dados e tente novamente.',

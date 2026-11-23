@@ -87,6 +87,7 @@ export function toHistoryRecord(row: HistoryRow, options: ExportOptions) {
   return {
     requestId: row.id,
     subject: subjectOf(row.userId),
+    kind: row.kind,
     affectedTaskId: row.affectedTaskId,
     status: row.status,
     errorCode: row.errorCode,

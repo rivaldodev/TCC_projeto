@@ -7,6 +7,7 @@ import { Settings } from './settings';
 import { ErrorNotice } from './ui';
 import { Login } from './login';
 import { Profile } from './profile';
+import { Planning } from './planning';
 import './style.css';
 
 function App() {
@@ -63,6 +64,12 @@ function App() {
             Tarefas
           </button>
           <button
+            aria-current={page === 'plan' ? 'page' : undefined}
+            onClick={() => setPage('plan')}
+          >
+            Planejar
+          </button>
+          <button
             aria-current={page === 'settings' ? 'page' : undefined}
             onClick={() => setPage('settings')}
           >
@@ -97,6 +104,12 @@ function App() {
         <ErrorNotice message={notice} />
         {page === 'tasks' ? (
           <Tasks
+            api={api}
+            categories={categories}
+            zone={session.user.timezone}
+          />
+        ) : page === 'plan' ? (
+          <Planning
             api={api}
             categories={categories}
             zone={session.user.timezone}

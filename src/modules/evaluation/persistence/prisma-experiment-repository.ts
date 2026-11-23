@@ -13,6 +13,10 @@ import {
   type ScenarioDefinition,
 } from '../domain/scenario.js';
 import type { Scores } from '../domain/evaluation.js';
+import {
+  planScenarioSchemaVersion,
+  type PlanScenarioDefinition,
+} from '../scenarios/plan-scenario-set.v1.js';
 import type { ReportEvaluation, ReportExecution } from '../domain/report.js';
 import {
   experimentCodeSchema,
@@ -33,10 +37,31 @@ export class PrismaExperimentRepository {
     const parsed = scenarioDefinitionSchema.safeParse(definition);
     if (!parsed.success)
       throw new ApplicationError(422, 'EXPERIMENT_SCENARIO_INVALID');
-    const { code, version, category, title, fixture, expected } = parsed.data;
+    return this.storeScenario(parsed.data, experimentScenarioSchemaVersion);
+  }
+
+  /** Planning scenarios (EXP-005, DEC-063) share the table under their own schema version. */
+  savePlanScenario(
+    definition: PlanScenarioDefinition,
+  ): Promise<ExperimentScenario> {
+    return this.storeScenario(definition, planScenarioSchemaVersion);
+  }
+
+  private async storeScenario(
+    definition: {
+      code: string;
+      version: number;
+      category: string;
+      title: string;
+      fixture: unknown;
+      expected: unknown;
+    },
+    schemaVersion: string,
+  ): Promise<ExperimentScenario> {
+    const { code, version, category, title, fixture, expected } = definition;
     const where = { code_version: { code, version } };
     const existing = await this.db.experimentScenario.findUnique({ where });
-    if (existing) return sameScenario(existing, parsed.data);
+    if (existing) return sameScenario(existing, definition, schemaVersion);
     try {
       return await this.db.experimentScenario.create({
         data: {
@@ -44,7 +69,7 @@ export class PrismaExperimentRepository {
           version,
           category,
           title,
-          schemaVersion: experimentScenarioSchemaVersion,
+          schemaVersion,
           fixture: jsonValue(fixture),
           expected: jsonValue(expected),
         },
@@ -53,7 +78,8 @@ export class PrismaExperimentRepository {
       if (isUniqueViolation(error))
         return sameScenario(
           await this.db.experimentScenario.findUniqueOrThrow({ where }),
-          parsed.data,
+          definition,
+          schemaVersion,
         );
       throw error;
     }
@@ -177,12 +203,18 @@ export class PrismaExperimentRepository {
 
 function sameScenario(
   stored: ExperimentScenario,
-  definition: ScenarioDefinition,
+  definition: {
+    category: string;
+    title: string;
+    fixture: unknown;
+    expected: unknown;
+  },
+  schemaVersion: string,
 ): ExperimentScenario {
   const same =
     stored.category === definition.category &&
     stored.title === definition.title &&
-    stored.schemaVersion === experimentScenarioSchemaVersion &&
+    stored.schemaVersion === schemaVersion &&
     isDeepStrictEqual(stored.fixture, jsonValue(definition.fixture)) &&
     isDeepStrictEqual(stored.expected, jsonValue(definition.expected));
   if (!same) throw new ApplicationError(409, 'EXPERIMENT_SCENARIO_CHANGED');

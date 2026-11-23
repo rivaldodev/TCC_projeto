@@ -5,8 +5,15 @@ import { agendaTransaction } from '../../../infrastructure/database/agenda-trans
 import { ApplicationError } from '../../../shared/application-error.js';
 import { occupiesAgenda } from '../../tasks/domain/task.js';
 import type { RequestInput } from '../domain/request.js';
+import type { PlanInput } from '../domain/plan.js';
+import { itemProblem } from '../domain/validate-plan.js';
+import type { Interval } from '../domain/schedule-validation.js';
 import { validateRecommendation } from '../domain/validate-recommendation.js';
-import { loadValidationConditions } from './agenda-loader.js';
+import {
+  loadPlanConditions,
+  loadValidationConditions,
+} from './agenda-loader.js';
+import { planRecommendationDto, readStoredPlan } from './stored-plan.js';
 import {
   readStoredRecommendation,
   unavailableSchema,
@@ -19,6 +26,29 @@ type RequestWithRecommendation = Prisma.RecommendationRequestGetPayload<{
   include: typeof includeRecommendation;
 }>;
 type Decision = 'ACCEPTED' | 'REJECTED';
+
+function sortedBlocks(blocks: RequestInput['unavailable']) {
+  return blocks
+    .map((block) => ({
+      from: new Date(block.from).toISOString(),
+      to: new Date(block.to).toISOString(),
+    }))
+    .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+}
+
+function planInputHash(input: PlanInput): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        kind: 'PLAN',
+        from: new Date(input.from).toISOString(),
+        to: new Date(input.to).toISOString(),
+        additionalContext: input.additionalContext,
+        unavailable: sortedBlocks(input.unavailable),
+      }),
+    )
+    .digest('hex');
+}
 
 function inputHash(input: RequestInput): string {
   return createHash('sha256')
@@ -47,17 +77,78 @@ export class PrismaRecommendationRepository {
     private readonly schema: string,
   ) {}
 
-  async findExisting(userId: string, input: RequestInput) {
+  findExisting(userId: string, input: RequestInput) {
+    return this.findByKey(userId, input.idempotencyKey, inputHash(input));
+  }
+
+  findExistingPlan(userId: string, input: PlanInput) {
+    return this.findByKey(userId, input.idempotencyKey, planInputHash(input));
+  }
+
+  private async findByKey(
+    userId: string,
+    idempotencyKey: string,
+    hash: string,
+  ) {
     const existing = await this.db.recommendationRequest.findUnique({
-      where: {
-        userId_idempotencyKey: { userId, idempotencyKey: input.idempotencyKey },
-      },
+      where: { userId_idempotencyKey: { userId, idempotencyKey } },
       include: includeRecommendation,
     });
     if (!existing) return null;
-    if (existing.inputHash !== inputHash(input))
+    if (existing.inputHash !== hash)
       throw new ApplicationError(409, 'IDEMPOTENCY_CONFLICT');
     return requestDto(existing);
+  }
+
+  /** A PLAN has no affected task; the rest of the pipeline is shared (DEC-063). */
+  createPlan(userId: string, input: PlanInput) {
+    const hash = planInputHash(input);
+    return agendaTransaction(
+      this.db,
+      this.schema,
+      userId,
+      async (transaction) => {
+        const existing = await transaction.recommendationRequest.findUnique({
+          where: {
+            userId_idempotencyKey: {
+              userId,
+              idempotencyKey: input.idempotencyKey,
+            },
+          },
+          include: includeRecommendation,
+        });
+        if (existing) {
+          if (existing.inputHash !== hash)
+            throw new ApplicationError(409, 'IDEMPOTENCY_CONFLICT');
+          return requestDto(existing);
+        }
+        const request = await transaction.recommendationRequest.create({
+          data: {
+            userId,
+            kind: 'PLAN',
+            horizonFrom: new Date(input.from),
+            horizonTo: new Date(input.to),
+            unavailable: input.unavailable,
+            additionalContext: input.additionalContext,
+            idempotencyKey: input.idempotencyKey,
+            inputHash: hash,
+            outbox: { create: {} },
+          },
+          include: includeRecommendation,
+        });
+        return requestDto(request);
+      },
+    );
+  }
+
+  async listPlans(userId: string) {
+    const requests = await this.db.recommendationRequest.findMany({
+      where: { userId, kind: 'PLAN' },
+      include: includeRecommendation,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 10,
+    });
+    return requests.map(requestDto);
   }
 
   create(userId: string, input: RequestInput) {
@@ -131,9 +222,11 @@ export class PrismaRecommendationRepository {
     id: string,
     decision: Decision,
     confirmed: boolean,
+    selectedItems?: number[],
   ) {
     if (confirmed !== (decision === 'ACCEPTED'))
       throw new ApplicationError(422, 'EXPLICIT_CONFIRMATION_REQUIRED');
+    const items = [...new Set(selectedItems ?? [])].sort((a, b) => a - b);
     return agendaTransaction(
       this.db,
       this.schema,
@@ -145,14 +238,22 @@ export class PrismaRecommendationRepository {
         });
         if (!record)
           throw new ApplicationError(404, 'RECOMMENDATION_NOT_FOUND');
+        const plan = record.request.kind === 'PLAN';
+        if (plan !== (selectedItems !== undefined) && decision === 'ACCEPTED')
+          throw new ApplicationError(422, 'PLAN_ITEMS_REQUIRED');
         if (record.decision) {
-          if (record.decision.decision !== decision)
+          if (
+            record.decision.decision !== decision ||
+            record.decision.selectedItems.join() !== items.join()
+          )
             throw new ApplicationError(409, 'DECISION_CONFLICT');
           return { decision };
         }
         if (record.request.status !== 'COMPLETED')
           throw new ApplicationError(409, 'RECOMMENDATION_NOT_COMPLETED');
-        if (decision === 'ACCEPTED') {
+        if (plan && decision === 'ACCEPTED')
+          await acceptPlan(transaction, userId, record, items);
+        if (!plan && decision === 'ACCEPTED') {
           const stored = readStoredRecommendation(record);
           const unavailable = unavailableSchema.safeParse(
             record.request.unavailable,
@@ -200,11 +301,90 @@ export class PrismaRecommendationRepository {
           }
         }
         await transaction.recommendationDecision.create({
-          data: { recommendationId: id, userId, decision, confirmed },
+          data: {
+            recommendationId: id,
+            userId,
+            decision,
+            confirmed,
+            selectedItems: decision === 'ACCEPTED' ? items : [],
+          },
         });
         return { decision };
       },
     );
+  }
+}
+
+/**
+ * Creates the confirmed items after checking them again against the current agenda, in the same
+ * transaction; any item that no longer fits aborts the whole confirmation (nothing half-created).
+ */
+async function acceptPlan(
+  transaction: Prisma.TransactionClient,
+  userId: string,
+  record: {
+    contextSnapshot: Prisma.JsonValue;
+    proposal: Prisma.JsonValue;
+    validatedActions: Prisma.JsonValue;
+    validationVersion: string;
+    request: {
+      unavailable: Prisma.JsonValue;
+      horizonFrom: Date;
+      horizonTo: Date;
+    };
+  },
+  selected: number[],
+) {
+  const stored = readStoredPlan(record);
+  const unavailable = unavailableSchema.safeParse(record.request.unavailable);
+  if (
+    !unavailable.success ||
+    new Date(stored.context.horizon.from).getTime() !==
+      record.request.horizonFrom.getTime() ||
+    new Date(stored.context.horizon.to).getTime() !==
+      record.request.horizonTo.getTime()
+  )
+    throw new ApplicationError(409, 'RECOMMENDATION_INVALID_STORED_DATA');
+  const byIndex = new Map(stored.items.map((item) => [item.index, item]));
+  const chosen = selected.map((index) => byIndex.get(index));
+  if (!chosen.length || chosen.some((item) => !item))
+    throw new ApplicationError(422, 'PLAN_INVALID_SELECTION');
+  const conditions = await loadPlanConditions(
+    transaction,
+    userId,
+    unavailable.data,
+  );
+  if (conditions.timezone !== stored.context.timezone)
+    throw new ApplicationError(409, 'RECOMMENDATION_STALE_TIMEZONE');
+  const accepted: Interval[] = [];
+  for (const item of chosen) {
+    if (!item) continue;
+    const start = Date.parse(item.scheduledAt);
+    const problem = itemProblem(
+      start,
+      item.categoryId,
+      accepted,
+      stored.context,
+      conditions,
+    );
+    if (problem) throw new ApplicationError(409, 'PLAN_ITEM_STALE');
+    accepted.push({
+      start,
+      end: Date.parse(item.endsAt),
+      taskId: `plan-${item.index}`,
+      categoryId: item.categoryId,
+      changed: true,
+    });
+    await transaction.task.create({
+      data: {
+        userId,
+        title: item.title,
+        categoryId: item.categoryId,
+        scheduledAt: new Date(item.scheduledAt),
+        endsAt: new Date(item.endsAt),
+        durationMinutes: item.durationMinutes,
+      },
+    });
   }
 }
 
@@ -213,9 +393,18 @@ function requestDto(request: RequestWithRecommendation) {
   if (!record)
     return {
       id: request.id,
+      kind: request.kind,
       status: request.status,
       errorCode: request.errorCode,
       recommendation: null,
+    };
+  if (request.kind === 'PLAN')
+    return {
+      id: request.id,
+      kind: request.kind,
+      status: request.status,
+      errorCode: request.errorCode,
+      recommendation: planRecommendationDto(record),
     };
   const stored = readStoredRecommendation(record);
   const tasks = new Map(stored.context.tasks.map((task) => [task.id, task]));
@@ -237,10 +426,12 @@ function requestDto(request: RequestWithRecommendation) {
   });
   return {
     id: request.id,
+    kind: request.kind,
     status: request.status,
     errorCode: request.errorCode,
     recommendation: {
       id: record.id,
+      kind: 'REORGANIZE' as const,
       summary: stored.proposal.summary,
       justification: stored.proposal.justification,
       actions,

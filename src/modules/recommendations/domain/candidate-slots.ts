@@ -2,6 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { ApplicationError } from '../../../shared/application-error.js';
 import type { RecommendationContext } from './context.js';
 import { preferenceApplies } from './schedule-validation.js';
+import { spread } from './spread.js';
 import {
   validateRecommendation,
   type ValidationConditions,
@@ -87,18 +88,6 @@ function passes(
     if (error instanceof ApplicationError) return false;
     throw error;
   }
-}
-
-/** Evenly spaced subset, keeping the first and last options. */
-function spread<T>(items: T[], count: number): T[] {
-  if (count <= 0) return [];
-  if (items.length <= count) return items;
-  if (count === 1) return items.slice(0, 1);
-  return Array.from(
-    { length: count },
-    (_, index) =>
-      items[Math.round((index * (items.length - 1)) / (count - 1))] as T,
-  );
 }
 
 function inPreferredWindow(
