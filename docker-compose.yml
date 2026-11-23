@@ -1,8 +1,8 @@
-# Implantação no Coolify: aplicação + Gemma 4 (geração) + LAYA (decisões tipadas).
+# Implantação no Coolify: aplicação + Gemma 4 (geração). O LAYA foi removido em
+# 23/11/2026 (DEC-058): a Fase 10 terminou sem integração (DEC-057).
 # Os serviços ficam apenas na rede Docker externa 'coolify'; não publicam portas.
 # A aplicação alcança o llama.cpp pela rede interna, sem o proxy HTTPS que encerrava
 # conexões longas (dev.md, 27/10/2026). PostgreSQL, Redis e RabbitMQ continuam externos.
-# LAYA_IMAGE pode ser fixada em uma tag/digest validado em seu registry.
 services:
   # Nomes em minúsculas: o Coolify deriva deles a tag da imagem construída, e o
   # cliente HTTP envia o hostname em minúsculas ao resolver o DNS interno.
@@ -36,8 +36,8 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-http://gemma4_tcc:8080}
       LLM_MODEL: ${LLM_MODEL:-gemma4}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      # Teto aceito pela configuração; ajustar após observar a latência na rede interna.
-      LLM_TIMEOUT: ${LLM_TIMEOUT:-600000}
+      # Medido na rede interna: máximo de 61,5 s na EXP-001 (dev.md, 19/11/2026).
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-120000}
       LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.2}
       LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-512}
       LLM_MAX_RESPONSE_BYTES: ${LLM_MAX_RESPONSE_BYTES:-1048576}
@@ -81,38 +81,6 @@ services:
         --ctx-size 16384
         --parallel 1
         --reasoning off
-
-  laya_tcc:
-    image: ${LAYA_IMAGE:-hrodicus/laya-service:latest}
-    pull_policy: always
-    restart: unless-stopped
-    init: true
-    environment:
-      LAYA_HOST: 0.0.0.0
-      LAYA_PORT: '8000'
-      LAYA_DEVICE: cpu
-      LAYA_THREADS: '8'
-      OMP_NUM_THREADS: '8'
-      LAYA_MODELS: multilingual
-      LAYA_DEFAULT_MODEL: multilingual
-      LAYA_PRELOAD: '1'
-      HF_HUB_OFFLINE: '1'
-      TOKENIZERS_PARALLELISM: 'false'
-    expose:
-      - '8000'
-    networks:
-      - coolify
-    cpus: 8.0
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=10)"
-      interval: 30s
-      timeout: 15s
-      retries: 5
-      start_period: 180s
 
 volumes:
   gemma4-models:
