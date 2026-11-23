@@ -4,11 +4,12 @@ Projeto de TCC: sistema que recomenda reorganizações de tarefas com um LLM e e
 
 ## Estado atual
 
-Desenvolvimento encerrado em 23/11/2026; o estado de cada critério está na entrada final do [dev.md](dev.md). Fases 0–9 concluídas e Fase 10 (LAYA) encerrada com conclusão negativa (DEC-057), sem integração no código.
+Fases 0–9 e 11 concluídas, e Fase 10 (LAYA) encerrada com conclusão negativa (DEC-057), sem integração no código. Em 23/11/2026, a pedido do autor, foi aberta a Fase 12 (DEC-060): contas com usuário e senha, hobbies no perfil e prompt v4, com a EXP-002. O estado de cada critério está no [dev.md](dev.md).
 
 - **Funcionalidade:** CRUD de tarefas, categorias e preferências com conflitos de horário e isolamento por usuário; fluxo de recomendação assíncrono (PostgreSQL/outbox → RabbitMQ → consumer interno → llama.cpp → validação estrutural e semântica → decisão explícita do usuário). Nenhuma tarefa muda sem confirmação.
 - **Histórico científico:** cada tentativa de geração fica em `LlmInteraction`; `bun run history:export` exporta solicitação, tentativas, recomendação e decisão.
-- **Experimentos:** EXP-001 (11 cenários × 5 repetições), com avaliação humana cega e relatório gerado a partir dos dados persistidos (ver [Reproduzir os experimentos](#reproduzir-os-experimentos)).
+- **Contas:** cadastro e login por usuário e senha, sessões com expiração e perfil com hobbies.
+- **Experimentos:** EXP-001 (prompt v3; 11 cenários × 5 repetições) e EXP-002 (prompt v4 com perfil fixo; `--prompt v4`), com avaliação humana cega e relatório gerado a partir dos dados persistidos (ver [Reproduzir os experimentos](#reproduzir-os-experimentos)).
 
 Em desenvolvimento, a aplicação utiliza os serviços externos do `.env`, sem Docker Compose. Para implantação no Coolify existe `docker-compose.yml`, por solicitação do usuário (ver [Implantar no Coolify](#implantar-no-coolify)). Decisões e evidências estão no [dev.md](dev.md).
 
@@ -26,7 +27,7 @@ Com o `.env` preenchido, a API inicia em `http://127.0.0.1:3000`. O Bun carrega 
 
 `db:migrate` aplica somente migrations pendentes ao schema `DATABASE_SCHEMA` (padrão `task_manager`). Não executar reset/db push no banco fornecido. O servidor não aplica migrations no bootstrap. `dev` e `build` geram o Prisma Client, que não é versionado.
 
-Para usar a interface, provisione um usuário com `bun run user:create --name "Seu nome" --timezone "America/Fortaleza"` e informe o token retornado na tela de acesso. Se já possui usuário e token, reutilize-os: o comando cria outro usuário a cada execução. O token permanece apenas na memória da página; sair ou recarregar exige novo acesso. Clientes HTTP devem usar o header Authorization. Consulte os exemplos e contratos completos em [docs/api.md](docs/api.md).
+Para usar a interface, crie uma conta na tela inicial (nome, usuário, senha, fuso e, se quiser, hobbies) e entre com usuário e senha (DEC-060). O login devolve um token de sessão com validade de `SESSION_TTL_HOURS` horas, guardado apenas na memória da página; sair encerra a sessão no servidor, e recarregar exige novo acesso. Tentativas de login e cadastro são limitadas no Redis por usuário e por IP (`AUTH_RATE_*`). Os hobbies podem ser editados em **Perfil** e são enviados ao modelo pelo prompt `task-recommendation-v4` apenas como critério para escolher entre horários válidos. Para scripts e testes, `bun run user:create --name "Seu nome" --timezone "America/Fortaleza"` continua provisionando um token individual, aceito pela API mas não mais pela tela. Clientes HTTP devem usar o header Authorization. Consulte os exemplos e contratos completos em [docs/api.md](docs/api.md).
 
 Para executar a compilação:
 
@@ -103,7 +104,7 @@ O contexto mantém horizonte de até 14 dias e até 100 tarefas/preferências re
 
 Redis tem função concreta de rate limiting por usuário para novas solicitações (3 por 300 s por padrão). RECOMMENDATION_RATE_LIMIT e RECOMMENDATION_RATE_WINDOW_SECONDS configuram a política; RECOMMENDATION_RATE_PREFIX define o namespace. Excesso retorna 429 com Retry-After; indisponibilidade Redis retorna 503 apenas nas novas solicitações. Idempotência e bloqueios permanecem no PostgreSQL. RECOMMENDATION_POLL_MS e RECOMMENDATION_MAX_ATTEMPTS configuram publicação e tentativas; leases são derivados dos timeouts com margem.
 
-Configure LLM_BASE_URL, LLM_MODEL e habilite RabbitMQ para gerar recomendações. Ausência de configuração mantém o CRUD funcional e responde indisponibilidade apenas em novas solicitações. A outbox recupera mensagens após quedas e o consumer tolera duplicações com claims/token/lease. Consulte [contrato da API](docs/api.md), [modelo persistido](docs/data-model-phase 6.md), [fluxo](docs/diagrams/recommendation-flow.mmd) e o [registro de verificações](dev.md).
+Configure LLM_BASE_URL, LLM_MODEL e habilite RabbitMQ para gerar recomendações. Ausência de configuração mantém o CRUD funcional e responde indisponibilidade apenas em novas solicitações. A outbox recupera mensagens após quedas e o consumer tolera duplicações com claims/token/lease. Consulte [contrato da API](docs/api.md), [modelo persistido](docs/data-model-phase6.md), [fluxo](docs/diagrams/recommendation-flow.mmd) e o [registro de verificações](dev.md).
 
 Os horários de preferências usam seletores de horas/minutos em formato de 24 horas, incluindo fim de janela às 24:00; não dependem do formato regional AM/PM do navegador.
 
@@ -112,7 +113,7 @@ Os horários de preferências usam seletores de horas/minutos em formato de 24 h
 Os experimentos usam o fluxo real de geração e validação, **sem aplicar** ações, e gravam cada execução em `ExperimentResult` (tabela imutável). Protocolo e rubrica estão em `docs/experiments/protocol.v1.md` e `docs/experiments/rubric.v1.md`; os cenários, em `src/modules/evaluation/scenarios/scenario-set.v1.ts`.
 
 1. Aplicar as migrations (`bun run db:migrate`) e conferir o llama-server (`bun run llm:check`).
-2. Executar: `bun run experiment:run --experiment EXP-NNN`. Opções: `--repetitions N` (1–20; padrão do protocolo: 5), `--scenarios CEN-01,CEN-02` (subconjunto) e `--seed-repetition N` (fixa a semente de uma repetição, usado na verificação de determinismo EXP-000). Um código já usado não é sobrescrito.
+2. Executar: `bun run experiment:run --experiment EXP-NNN`. Opções: `--repetitions N` (1–20; padrão do protocolo: 5), `--scenarios CEN-01,CEN-02` (subconjunto) e `--seed-repetition N` (fixa a semente de uma repetição, usado na verificação de determinismo EXP-000) e `--prompt v3|v4` (padrão v3, que reproduz a EXP-001; v4 envia os hobbies do perfil fixo `experiment-profile-v1`, usado na EXP-002). Um código já usado não é sobrescrito.
 3. Avaliar: `bun run experiment:evaluate --experiment EXP-NNN` gera a ficha cega (JSON) com hash; as notas são gravadas com `--evaluator NOME --sheet HASH --scores A01=212,...` (adequação, coerência e utilidade, de 0 a 2), em `ExperimentEvaluation`.
 4. Agregar: `bun run experiment:report --experiment EXP-NNN > EXP-NNN-report.json` lê somente os dados persistidos.
 5. Renderizar: `bun run experiment:render --input EXP-NNN-report.json --out-dir docs/figures` gera tabelas em Markdown e duas figuras SVG legíveis em preto e branco, sem sobrescrever arquivos.
