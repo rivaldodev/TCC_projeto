@@ -76,7 +76,7 @@ export function planRecommendationDto(record: {
       scheduledAt: item.scheduledAt,
       endsAt: item.endsAt,
       durationMinutes: item.durationMinutes,
-      reason: stored.proposal.items[item.index]?.reason ?? '',
+      reason: stored.proposal.items[item.index]?.reason ?? null,
     })),
     discardedItems: stored.proposal.items.length - stored.items.length,
     decision: record.decision?.decision ?? null,

@@ -10,7 +10,7 @@ export const planItemSchema = z.object({
   scheduledAt: instant,
   endsAt: instant,
   durationMinutes: z.number().int().min(1).max(1440),
-  reason: z.string(),
+  reason: z.string().nullable(),
 });
 export const planRequestSchema = z.object({
   id: z.uuid(),

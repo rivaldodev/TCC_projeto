@@ -19,10 +19,10 @@ import {
 import { RecommendationContextBuilder } from './context-builder.js';
 import { buildPlanContext, generatePlan } from './plan-generation.js';
 import {
-  planDecodingSchemaV1Version,
-  planMaxTokens,
-  taskPlanPromptVersionV1,
-} from '../../llm/prompts/task-plan.v1.js';
+  planDecodingSchemaV2Version,
+  planMaxTokensV2,
+  taskPlanPromptVersionV2,
+} from '../../llm/prompts/task-plan.v2.js';
 import { planBlocksVersion } from '../domain/plan-blocks.js';
 import { planValidationVersion } from '../domain/validate-plan.js';
 import { loadPlanConditions } from '../persistence/agenda-loader.js';
@@ -96,9 +96,9 @@ export class RecommendationWorker {
     const parameters = {
       ...(plan
         ? {
-            decodingSchemaVersion: planDecodingSchemaV1Version,
+            decodingSchemaVersion: planDecodingSchemaV2Version,
             planBlocksVersion,
-            maxTokens: planMaxTokens,
+            maxTokens: planMaxTokensV2,
           }
         : {
             decodingSchemaVersion: recommendationDecodingSchemaV2Version,
@@ -115,7 +115,7 @@ export class RecommendationWorker {
       attempt: claim.attempts,
       model: this.settings.model || 'unconfigured',
       promptVersion: plan
-        ? taskPlanPromptVersionV1
+        ? taskPlanPromptVersionV2
         : taskRecommendationPromptVersionV6,
       validationVersion: plan
         ? planValidationVersion

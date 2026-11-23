@@ -1,9 +1,9 @@
 import type { LlmProvider } from '../../llm/llm-provider.js';
 import {
-  planDecodingSchemaV1Version,
-  planMaxTokens,
-  taskPlanPromptVersionV1,
-} from '../../llm/prompts/task-plan.v1.js';
+  planDecodingSchemaV2Version,
+  planMaxTokensV2,
+  taskPlanPromptVersionV2,
+} from '../../llm/prompts/task-plan.v2.js';
 import {
   buildPlanContext,
   generatePlan,
@@ -127,7 +127,7 @@ export class PlanExperimentRunner {
     );
     const sampling = {
       ...protocolSampling(seed),
-      maxTokens: planMaxTokens,
+      maxTokens: planMaxTokensV2,
     };
     const trace: GenerationTrace = { structurallyValid: null };
     const deadline = AbortSignal.timeout(this.settings.timeoutMs);
@@ -160,14 +160,14 @@ export class PlanExperimentRunner {
       seed,
       model: this.settings.model || 'unconfigured',
       modelVersion,
-      promptVersion: taskPlanPromptVersionV1,
+      promptVersion: taskPlanPromptVersionV2,
       validationVersion: planValidationVersion,
       parameters: {
         protocolVersion: experimentProtocolV1.version,
         samplingVersion: experimentProtocolV1.sampling.version,
         scenarioSetVersion: plan.scenarioSetVersion,
         scenarioVersion: scenario.definition.version,
-        decodingSchemaVersion: planDecodingSchemaV1Version,
+        decodingSchemaVersion: planDecodingSchemaV2Version,
         planBlocksVersion,
         ...sampling,
         timeoutMs: this.settings.timeoutMs,

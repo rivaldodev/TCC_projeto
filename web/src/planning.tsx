@@ -189,7 +189,6 @@ export function Planning({
                   <th>Horário</th>
                   <th>Tarefa</th>
                   <th>Categoria</th>
-                  <th>Motivo</th>
                 </tr>
               </thead>
               <tbody>
@@ -213,7 +212,6 @@ export function Planning({
                     <td>{showTime(item.scheduledAt, zone)}</td>
                     <td className="task-title">{item.title}</td>
                     <td>{item.categoryName ?? 'Sem categoria'}</td>
-                    <td className="subtext">{item.reason}</td>
                   </tr>
                 ))}
               </tbody>

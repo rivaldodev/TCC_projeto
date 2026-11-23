@@ -4,7 +4,8 @@ import { unavailableSchema } from './request.js';
 
 /** Planning requests (DEC-063): the model proposes new tasks; nothing exists until confirmed. */
 export const planBlockMinutes = 60;
-export const planMaxItems = { DAY: 6, WEEK: 10 } as const;
+/** v1 allowed 10 per week; 7 keeps a week inside LLM_TIMEOUT at ~4 tokens/s (EXP-005). */
+export const planMaxItems = { DAY: 6, WEEK: 7 } as const;
 const date = z.iso.datetime({ offset: true });
 
 export const planInputSchema = z
@@ -74,7 +75,8 @@ export const planProposalSchema = z.strictObject({
         title: z.string().trim().min(1).max(200),
         categoryId: z.uuid().nullable(),
         scheduledAt: date,
-        reason: z.string().trim().min(1).max(1000),
+        /** Present in task-plan-v1 only; v2 drops it to save generation time. */
+        reason: z.string().trim().min(1).max(1000).optional(),
       }),
     )
     .max(10),

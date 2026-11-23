@@ -9,11 +9,12 @@ import { itemProblem, type PlanConditions } from './validate-plan.js';
  * validator applies, without a category; category-scoped constraints are checked per item.
  * Blocks start on whole local hours inside the waking window below.
  */
-export const planBlocksVersion = 'plan-blocks-v1';
+export const planBlocksVersion = 'plan-blocks-v2';
 const firstHour = 7;
 const lastStartHour = 21;
-const maxBlocks = 40;
-const maxPreferred = 20;
+/** v1 sent 40 (20 preferred); fewer blocks shorten the prompt (EXP-005 timeout). */
+const maxBlocks = 24;
+const maxPreferred = 12;
 
 export function planBlocks(
   context: Pick<PlanContext, 'horizon' | 'timezone'>,

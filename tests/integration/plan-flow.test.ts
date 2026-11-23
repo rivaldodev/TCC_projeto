@@ -13,7 +13,7 @@ import { serverInfoFixture } from '../fixtures/llm.js';
 
 interface PlanDecoding {
   properties: {
-    items: { items: { properties: { scheduledAt: { enum: string[] } } } };
+    items: { items: { properties: { block: { enum: number[] } } } };
   };
 }
 
@@ -54,41 +54,25 @@ void test(
       temperature: 0.2,
       maxTokens: 512,
     };
-    let seen: string[] = [];
+    let seen: number[] = [];
     const provider: LlmProvider = {
       healthCheck: () => Promise.resolve({ status: 'ready' }),
       getModelInfo: () => Promise.resolve({ model: settings.model }),
       getServerInfo: () => Promise.resolve(serverInfoFixture),
       generateRecommendation<T>(generation: GenerationInput<T>) {
-        assert.equal(generation.promptVersion, 'task-plan-v1');
-        assert.equal(generation.maxTokens, 1536);
+        assert.equal(generation.promptVersion, 'task-plan-v2');
+        assert.equal(generation.maxTokens, 768);
         const decoding = generation.decodingSchema?.schema as unknown as
           PlanDecoding | undefined;
-        seen =
-          decoding?.properties.items.items.properties.scheduledAt.enum ?? [];
+        seen = decoding?.properties.items.items.properties.block.enum ?? [];
         assert.ok(
           generation.messages[1]?.content.includes('quero estudar mais'),
         );
         const output = {
           items: [
-            {
-              scheduledAt: seen[0],
-              categoryId: category.id,
-              title: 'Revisar cálculo',
-              reason: 'Bloco livre',
-            },
-            {
-              scheduledAt: seen[0],
-              categoryId: category.id,
-              title: 'Repetido',
-              reason: 'Mesmo bloco',
-            },
-            {
-              scheduledAt: seen[3],
-              categoryId: category.id,
-              title: 'Praticar violão',
-              reason: 'Hobby',
-            },
+            { block: 0, category: 'Estudos', title: 'Revisar cálculo' },
+            { block: 0, category: 'Estudos', title: 'Repetido' },
+            { block: 3, category: 'Estudos', title: 'Praticar violão' },
           ],
           summary: 'Dia de estudo',
           justification: 'Blocos livres',
@@ -132,7 +116,7 @@ void test(
     const interaction = await db.llmInteraction.findFirstOrThrow({
       where: { requestId: created.id },
     });
-    assert.equal(interaction.promptVersion, 'task-plan-v1');
+    assert.equal(interaction.promptVersion, 'task-plan-v2');
     assert.equal(interaction.validationVersion, 'plan-validation-v1');
     assert.equal(interaction.semanticallyValid, false);
     assert.equal(await db.task.count({ where: { userId: user.id } }), 0);

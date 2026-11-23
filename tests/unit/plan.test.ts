@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planScenarioSetV1 } from '../../src/modules/evaluation/scenarios/plan-scenario-set.v1.js';
 import { taskPlanInputV1 } from '../../src/modules/llm/prompts/task-plan.v1.js';
+import {
+  planProposalFromOutput,
+  taskPlanInputV2,
+} from '../../src/modules/llm/prompts/task-plan.v2.js';
 import { buildPlanContext } from '../../src/modules/recommendations/application/plan-generation.js';
 import type { PreferenceFields } from '../../src/modules/preferences/domain/preference.js';
 import {
@@ -163,7 +167,7 @@ void test('an active free-text constraint blocks every block, as in reorganizati
     }),
   ]);
   assert.equal(context.blocks.length, 0);
-  const decoding = taskPlanInputV1(context).decodingSchema.schema;
+  const decoding = taskPlanInputV2(context).decodingSchema.schema;
   assert.deepEqual(decoding.properties.items, {
     type: 'array',
     maxItems: 0,
@@ -171,7 +175,48 @@ void test('an active free-text constraint blocks every block, as in reorganizati
   });
 });
 
-void test('the grammar restricts starts to the blocks and categories to the user ones', () => {
+void test('v2 grammar restricts block numbers and category names; answers map back to times and ids', () => {
+  const { context } = dayPlan();
+  const input = taskPlanInputV2(context);
+  const items = input.decodingSchema.schema.properties.items;
+  assert.equal(input.promptVersion, 'task-plan-v2');
+  assert.equal(input.maxTokens, 768);
+  assert.equal(items.maxItems, 6);
+  assert.deepEqual(
+    items.items.properties.block.enum,
+    context.blocks.map((_, index) => index),
+  );
+  assert.deepEqual(items.items.properties.category, {
+    type: 'string',
+    enum: ['Estudos', 'Lazer'],
+  });
+  const view = input.messages[1]?.content ?? '';
+  assert.ok(view.includes('"focus":"quero estudar mais"'));
+  assert.ok(view.includes('"at":"ter 24/11 07:00"'));
+  assert.ok(!view.includes(study));
+  const mapped = planProposalFromOutput(
+    {
+      items: [
+        { block: 2, category: 'Lazer', title: 'Violão' },
+        { block: 99, category: 'Inexistente', title: 'X' },
+      ],
+      summary: 'Plano',
+      justification: 'Livre',
+    },
+    context,
+  );
+  assert.equal(mapped.items[0]?.scheduledAt, context.blocks[2]?.scheduledAt);
+  assert.equal(mapped.items[0]?.categoryId, leisure);
+  const { conditions } = dayPlan();
+  const validated = validatePlan(mapped, context, conditions);
+  assert.deepEqual(
+    validated.items.map((entry) => entry.index),
+    [0],
+  );
+  assert.equal(validated.dropped[0]?.code, 'INVALID_CATEGORY');
+});
+
+void test('v1 grammar (recorded in EXP-005) restricts starts to the blocks and categories to the user ones', () => {
   const { context } = dayPlan();
   const input = taskPlanInputV1(context);
   const items = input.decodingSchema.schema.properties.items;
@@ -189,7 +234,7 @@ void test('the grammar restricts starts to the blocks and categories to the user
   assert.ok(input.messages[1]?.content.includes('quero estudar mais'));
 });
 
-void test('a week plan spans at most seven days and is sampled to 40 blocks', () => {
+void test('a week plan spans at most seven days and is sampled to 24 blocks', () => {
   assert.equal(
     planInputSchema.safeParse({
       from: '2026-11-24T03:00:00.000Z',
@@ -215,8 +260,8 @@ void test('a week plan spans at most seven days and is sampled to 40 blocks', ()
     conditions,
   );
   assert.equal(week.period, 'WEEK');
-  assert.equal(week.maxItems, 10);
-  assert.equal(week.blocks.length, 40);
+  assert.equal(week.maxItems, 7);
+  assert.equal(week.blocks.length, 24);
   assert.equal(
     new Set(week.blocks.map((b) => b.scheduledAt.slice(0, 10))).size,
     7,
@@ -249,6 +294,6 @@ void test('plan scenarios have free blocks exactly when suggestions are expected
       scenario.expected.outcome === 'ITEMS',
       scenario.code,
     );
-    assert.ok(context.blocks.length <= 40, scenario.code);
+    assert.ok(context.blocks.length <= 24, scenario.code);
   }
 });

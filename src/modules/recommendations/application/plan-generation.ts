@@ -4,7 +4,10 @@ import {
   type LlmProvider,
   type SamplingParameters,
 } from '../../llm/llm-provider.js';
-import { taskPlanInputV1 } from '../../llm/prompts/task-plan.v1.js';
+import {
+  planProposalFromOutput,
+  taskPlanInputV2,
+} from '../../llm/prompts/task-plan.v2.js';
 import { occupiesAgenda } from '../../tasks/domain/task.js';
 import { planBlocks } from '../domain/plan-blocks.js';
 import {
@@ -84,12 +87,12 @@ export async function generatePlan(
   if (signal?.aborted) throw new LlmError('LLM_CANCELLED');
   const snapshot = structuredClone(context);
   const result = await provider.generateRecommendation(
-    { ...taskPlanInputV1(snapshot), ...(sampling ? { sampling } : {}) },
+    { ...taskPlanInputV2(snapshot), ...(sampling ? { sampling } : {}) },
     signal,
   );
   if (signal?.aborted) throw new LlmError('LLM_CANCELLED');
   const validated = validatePlan(
-    result.data,
+    planProposalFromOutput(result.data, snapshot),
     snapshot,
     await readCurrentConditions(),
   );
