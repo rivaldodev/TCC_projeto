@@ -18,7 +18,7 @@ const argsSchema = z.strictObject({
   repetitions: z.coerce.number().int().min(1).max(20).optional(),
   scenarios: z.string().min(1).optional(),
   'seed-repetition': z.coerce.number().int().min(1).optional(),
-  prompt: z.enum(['v3', 'v4', 'v5']).default('v3'),
+  prompt: z.enum(['v3', 'v4', 'v5', 'v6']).default('v3'),
 });
 
 try {
@@ -92,7 +92,7 @@ try {
   }
 } catch (error) {
   process.stderr.write(
-    `EXPERIMENT_RUN_FAILED: ${error instanceof z.ZodError ? 'argumentos inválidos (--experiment EXP-NNN [--repetitions N] [--scenarios CEN-01,...] [--seed-repetition N] [--prompt v3|v4|v5])' : safeCode(error)}.\n`,
+    `EXPERIMENT_RUN_FAILED: ${error instanceof z.ZodError ? 'argumentos inválidos (--experiment EXP-NNN [--repetitions N] [--scenarios CEN-01,...] [--seed-repetition N] [--prompt v3|v4|v5|v6])' : safeCode(error)}.\n`,
   );
   process.exitCode = 1;
 }

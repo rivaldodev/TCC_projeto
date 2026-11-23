@@ -171,7 +171,7 @@ void test(
     const interaction = await fixture.db.llmInteraction.findFirstOrThrow({
       where: { requestId: id },
     });
-    assert.equal(interaction.promptVersion, 'task-recommendation-v5');
+    assert.equal(interaction.promptVersion, 'task-recommendation-v6');
     assert.equal(interaction.structurallyValid, true);
     assert.equal(interaction.semanticallyValid, true);
     await composition.runtime!.publish(id);

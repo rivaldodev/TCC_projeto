@@ -15,6 +15,11 @@ import {
   candidateSlots,
   candidateSlotsVersion,
 } from '../../recommendations/domain/candidate-slots.js';
+import {
+  taskRecommendationInputV6,
+  taskRecommendationPromptVersionV6,
+} from '../../llm/prompts/task-recommendation.v6.js';
+import { recommendationDecodingSchemaV2Version } from '../../llm/prompts/recommendation-decoding.v2.js';
 import { experimentProfileV1 } from '../scenarios/experiment-profile.v1.js';
 import { recommendationDecodingSchemaV1 } from '../../llm/prompts/recommendation-decoding.v1.js';
 import { RecommendationGenerationService } from '../../recommendations/application/generation-service.js';
@@ -53,7 +58,7 @@ export interface ExperimentPlan {
   /** Use this repetition's seed for every repetition (determinism check, EXP-000). */
   seedRepetition?: number;
   /** v3 reproduces EXP-001; v4 adds the fixed experiment profile's hobbies (EXP-002, DEC-060). */
-  prompt?: 'v3' | 'v4' | 'v5';
+  prompt?: 'v3' | 'v4' | 'v5' | 'v6';
 }
 
 const prompts = {
@@ -62,18 +67,28 @@ const prompts = {
     input: taskRecommendationInputV3,
     profile: null,
     candidates: false,
+    decoding: recommendationDecodingSchemaV1.version,
   },
   v4: {
     version: taskRecommendationPromptVersionV4,
     input: taskRecommendationInputV4,
     profile: experimentProfileV1,
     candidates: false,
+    decoding: recommendationDecodingSchemaV1.version,
   },
   v5: {
     version: taskRecommendationPromptVersionV5,
     input: taskRecommendationInputV5,
     profile: experimentProfileV1,
     candidates: true,
+    decoding: recommendationDecodingSchemaV1.version,
+  },
+  v6: {
+    version: taskRecommendationPromptVersionV6,
+    input: taskRecommendationInputV6,
+    profile: experimentProfileV1,
+    candidates: true,
+    decoding: recommendationDecodingSchemaV2Version,
   },
 } as const;
 
@@ -191,7 +206,7 @@ export class ExperimentRunner {
         samplingVersion: experimentProtocolV1.sampling.version,
         scenarioSetVersion: plan.scenarioSetVersion,
         scenarioVersion: scenario.definition.version,
-        decodingSchemaVersion: recommendationDecodingSchemaV1.version,
+        decodingSchemaVersion: prompt.decoding,
         ...sampling,
         timeoutMs: this.settings.timeoutMs,
         ...(plan.seedRepetition === undefined

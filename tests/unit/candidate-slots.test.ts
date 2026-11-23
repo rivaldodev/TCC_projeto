@@ -4,6 +4,7 @@ import { scenarioInputs } from '../../src/modules/evaluation/domain/scenario.js'
 import { scenarioSetV1 } from '../../src/modules/evaluation/scenarios/scenario-set.v1.js';
 import { taskRecommendationInputV4 } from '../../src/modules/llm/prompts/task-recommendation.v4.js';
 import { taskRecommendationInputV5 } from '../../src/modules/llm/prompts/task-recommendation.v5.js';
+import { taskRecommendationInputV6 } from '../../src/modules/llm/prompts/task-recommendation.v6.js';
 import { candidateSlots } from '../../src/modules/recommendations/domain/candidate-slots.js';
 import type { RecommendationContext } from '../../src/modules/recommendations/domain/context.js';
 import {
@@ -163,4 +164,35 @@ void test('prompt v5 differs from v4 only by the candidateSlots sentence', () =>
     v4.split('\n'),
     v5.split('\n').filter((line) => line !== added[0]),
   );
+});
+
+void test('prompt v6 keeps the v5 messages and only admits a verified candidate', () => {
+  const { context, conditions } = deadlineCase();
+  context.candidateSlots = candidateSlots(context, conditions);
+  const v5 = taskRecommendationInputV5(context);
+  const v6 = taskRecommendationInputV6(context);
+  assert.equal(v6.promptVersion, 'task-recommendation-v6');
+  assert.deepEqual(v6.messages, v5.messages);
+  assert.equal(v6.decodingSchema.version, 'recommendation-decoding-v2');
+  const schema = v6.decodingSchema.schema;
+  assert.deepEqual(Object.keys(schema.properties), [
+    'actions',
+    'summary',
+    'justification',
+  ]);
+  const actions = schema.properties.actions;
+  assert.equal(actions.minItems, 1);
+  assert.equal(actions.maxItems, 1);
+  assert.deepEqual(actions.items.properties.scheduledAt, {
+    type: 'string',
+    enum: ['2026-11-23T13:30:00-03:00'],
+  });
+  assert.deepEqual(actions.items.properties.taskId, {
+    type: 'string',
+    const: affected,
+  });
+  const empty = taskRecommendationInputV6({ ...context, candidateSlots: [] })
+    .decodingSchema.schema.properties.actions;
+  assert.equal(empty.maxItems, 0);
+  assert.equal('minItems' in empty, false);
 });

@@ -5,10 +5,10 @@ import { agendaTransaction } from '../../../infrastructure/database/agenda-trans
 import type { Database } from '../../../infrastructure/database/client.js';
 import type { LlmProvider } from '../../llm/llm-provider.js';
 import {
-  taskRecommendationInputV5,
-  taskRecommendationPromptVersionV5,
-} from '../../llm/prompts/task-recommendation.v5.js';
-import { recommendationDecodingSchemaV1 } from '../../llm/prompts/recommendation-decoding.v1.js';
+  taskRecommendationInputV6,
+  taskRecommendationPromptVersionV6,
+} from '../../llm/prompts/task-recommendation.v6.js';
+import { recommendationDecodingSchemaV2Version } from '../../llm/prompts/recommendation-decoding.v2.js';
 import { PrismaPreferenceRepository } from '../../preferences/persistence/prisma-preference-repository.js';
 import { PrismaTaskRepository } from '../../tasks/persistence/prisma-task-repository.js';
 import { loadValidationConditions } from '../persistence/agenda-loader.js';
@@ -84,7 +84,7 @@ export class RecommendationWorker {
     const started = performance.now();
     const trace: GenerationTrace = { structurallyValid: null };
     const parameters = {
-      decodingSchemaVersion: recommendationDecodingSchemaV1.version,
+      decodingSchemaVersion: recommendationDecodingSchemaV2Version,
       candidateSlotsVersion,
       temperature: this.settings.temperature,
       maxTokens: this.settings.maxTokens,
@@ -96,7 +96,7 @@ export class RecommendationWorker {
       userId: claim.userId,
       attempt: claim.attempts,
       model: this.settings.model || 'unconfigured',
-      promptVersion: taskRecommendationPromptVersionV5,
+      promptVersion: taskRecommendationPromptVersionV6,
       validationVersion: recommendationValidationVersion,
       parameters,
       runtime: runtimeDescription(),
@@ -143,7 +143,7 @@ export class RecommendationWorker {
       });
       const service = new RecommendationGenerationService(
         tracedProvider(this.provider, trace),
-        taskRecommendationInputV5,
+        taskRecommendationInputV6,
       );
       const generated = await service.generate(
         context,
