@@ -4,9 +4,13 @@ Projeto de TCC: sistema que recomenda reorganizações de tarefas com um LLM e e
 
 ## Estado atual
 
-Fase 6: motor de recomendações integrado com confirmação explícita e LlmProvider isolado para llama.cpp, com health check, informação de modelo, saída estruturada validada, timeout, cancelamento e métricas. O transporte RabbitMQ mantém publicação confirmada, consumer interno, retry limitado, fila de falhas e reconexão. A interface React/Vite para tarefas, categorias e preferências é servida pela aplicação TypeScript executada com Bun. A API mantém persistência Prisma/PostgreSQL, controle de versão, conflitos de horário e isolamento por usuário. Bun gerencia dependências e comandos; `bun.lock` fixa a instalação. Health checks de PostgreSQL, Redis/Dragonfly e RabbitMQ permanecem disponíveis.
+Desenvolvimento encerrado em 23/11/2026; o estado de cada critério está na entrada final do [dev.md](dev.md). Fases 0–9 concluídas e Fase 10 (LAYA) encerrada com conclusão negativa (DEC-057), sem integração no código.
 
-Em desenvolvimento, a aplicação utiliza os serviços externos do `.env`, sem Docker Compose. Para implantação no Coolify existe `docker-compose.yml`, por solicitação do usuário (ver [Implantar no Coolify](#implantar-no-coolify)). Decisões e evidências estão no [dev.md](dev.md). O consumer foi implementado e testado; sua ativação para recomendações depende do motor da Fase 6. O provider llama.cpp foi implementado; o motor de recomendações pertence à Fase 6. Consulte [llama.cpp — Fase 5](docs/llm-phase5.md). Consulte [RabbitMQ — Fase 4](docs/rabbitmq-phase4.md). Laya está previsto como extensão posterior no [PLAN.md](PLAN.md).
+- **Funcionalidade:** CRUD de tarefas, categorias e preferências com conflitos de horário e isolamento por usuário; fluxo de recomendação assíncrono (PostgreSQL/outbox → RabbitMQ → consumer interno → llama.cpp → validação estrutural e semântica → decisão explícita do usuário). Nenhuma tarefa muda sem confirmação.
+- **Histórico científico:** cada tentativa de geração fica em `LlmInteraction`; `bun run history:export` exporta solicitação, tentativas, recomendação e decisão.
+- **Experimentos:** EXP-001 (11 cenários × 5 repetições), com avaliação humana cega e relatório gerado a partir dos dados persistidos (ver [Reproduzir os experimentos](#reproduzir-os-experimentos)).
+
+Em desenvolvimento, a aplicação utiliza os serviços externos do `.env`, sem Docker Compose. Para implantação no Coolify existe `docker-compose.yml`, por solicitação do usuário (ver [Implantar no Coolify](#implantar-no-coolify)). Decisões e evidências estão no [dev.md](dev.md).
 
 ## Executar
 
@@ -52,7 +56,7 @@ O processo continua disponível se um serviço cair: liveness permanece 200 e re
 | `gemma4_tcc` | llama.cpp `llama-server`, alias `gemma4`                                 | `http://gemma4_tcc:8080` |
 | `laya_tcc`   | LAYA, ainda **não integrado** ao código (Fase 10 condicional)            | `http://laya_tcc:8000`   |
 
-A aplicação chama o llama.cpp pela rede interna (`LLM_BASE_URL=http://gemma4_tcc:8080` por padrão), sem passar pelo proxy HTTPS. PostgreSQL, Redis e RabbitMQ continuam externos: `DATABASE_URL`, `REDIS_URL` e `RABBITMQ_URL` são obrigatórios e devem ser preenchidos nas variáveis do recurso no Coolify. As demais variáveis têm os padrões do `.env.example`, exceto `LLM_TIMEOUT`, que usa o teto aceito (600000) até que a latência na rede interna seja observada. O domínio público é atribuído ao serviço `app_tcc`, porta 3000.
+A aplicação chama o llama.cpp pela rede interna (`LLM_BASE_URL=http://gemma4_tcc:8080` por padrão), sem passar pelo proxy HTTPS. PostgreSQL, Redis e RabbitMQ continuam externos: `DATABASE_URL`, `REDIS_URL` e `RABBITMQ_URL` são obrigatórios e devem ser preenchidos nas variáveis do recurso no Coolify. As demais variáveis têm os padrões do `.env.example`, inclusive `LLM_TIMEOUT` (120000 ms), adotado por medição: na rede interna, a maior latência observada foi 61,5 s na EXP-001 e 53,4 s nas verificações de 19/11/2026. O domínio público é atribuído ao serviço `app_tcc`, porta 3000.
 
 O container não aplica migrations no bootstrap. Quando houver migration pendente, execute `bun run db:migrate` no terminal do container `app_tcc`; usuários são provisionados com `bun run user:create` pelo mesmo terminal. A verificação operacional ponta a ponta (`bun run recommendation:check`) também roda nesse terminal, pois só ele alcança `gemma4_tcc`; ela cria e remove um schema temporário e filas próprias, sem tocar nos dados da aplicação. O `gemma4_tcc` baixa os pesos no primeiro início (volume `gemma4-models`) e depende do build do llama.cpp em `/root/llama.cpp/build/bin` no host.
 
@@ -81,7 +85,7 @@ O `.env` local contém as conexões fornecidas pelo usuário e está coberto pel
 - `DATABASE_URL`: conexão PostgreSQL.
 - `DATABASE_SCHEMA`: namespace exclusivo da aplicação, padrão `task_manager`; usado pelo ORM e migrations, prevalecendo sobre um parâmetro schema na URL.
 - `REDIS_URL`: conexão Redis compatível com Dragonfly.
-- `RABBITMQ_URL`: conexão AMQP, com usuário, senha, host, porta e virtual host. O virtual host inicial assumido é `/` (codificado `%2F`). Configurações do transporte (ativação, prefixo, tentativas e prazos) estão em `.env.example` e [docs/rabbitmq-phase4.md](docs/rabbitmq-phase4.md). O bootstrap declara filas/exchanges duráveis, sem consumir recomendações até existir o handler de negócio.
+- `RABBITMQ_URL`: conexão AMQP, com usuário, senha, host, porta e virtual host. O virtual host inicial assumido é `/` (codificado `%2F`). Configurações do transporte (ativação, prefixo, tentativas e prazos) estão em `.env.example` e [docs/rabbitmq-phase4.md](docs/rabbitmq-phase4.md). O bootstrap declara filas/exchanges duráveis e ativa o consumer interno de recomendações (passo 6.12).
 - `HOST` e `PORT`: interface e porta HTTP, inicialmente `127.0.0.1:3000`; não são o endereço do RabbitMQ.
 - `LOG_LEVEL`: nível de logs estruturados, inicialmente `info`.
 - `HEALTH_TIMEOUT_MS`: limite de cada verificação, inicialmente 5000 ms.
@@ -95,20 +99,28 @@ A porta 5672 atende AMQP sem TLS por padrão; 15672 atende administração HTTP.
 
 Fluxo integrado no monólito: solicitação autenticada/idempotente → PostgreSQL/outbox → RabbitMQ → contexto selecionado → llama.cpp → validação estrutural e semântica → proposta persistida → decisão explícita. O aceite relê agenda e preferências sob bloqueio e aplica todas as ações em transação única; rejeitar só registra a decisão. A interface permite acompanhar solicitações e consultar o histórico por tarefa; nenhuma geração altera tarefas automaticamente.
 
-O contexto mantém horizonte de até14 dias e até100 tarefas/preferências relevantes. A agenda autoritativa inclui todas as tarefas ativas do proprietário, inclusive adjacentes ao horizonte, com limites explícitos de1000 tarefas e100 preferências. Indisponibilidades devem ser estruturadas; texto livre não verificável ou ADDITIONAL_CONSTRAINT ativa impede ações verificadas. Prompt atual: task-recommendation-v3; validador: recommendation-validation-v1. O contrato continua somente RESCHEDULE ou lista vazia de ações. Versões anteriores de prompt permanecem preservadas.
+O contexto mantém horizonte de até 14 dias e até 100 tarefas/preferências relevantes. A agenda autoritativa inclui todas as tarefas ativas do proprietário, inclusive adjacentes ao horizonte, com limites explícitos de 1000 tarefas e 100 preferências. Indisponibilidades devem ser estruturadas; texto livre não verificável ou ADDITIONAL_CONSTRAINT ativa impede ações verificadas. Prompt atual: task-recommendation-v3; validador: recommendation-validation-v1. O contrato continua somente RESCHEDULE ou lista vazia de ações. Versões anteriores de prompt permanecem preservadas.
 
-Redis tem função concreta de rate limiting por usuário para novas solicitações (3 por300 s por padrão). RECOMMENDATION_RATE_LIMIT e RECOMMENDATION_RATE_WINDOW_SECONDS configuram a política; RECOMMENDATION_RATE_PREFIX define o namespace. Excesso retorna429 com Retry-After; indisponibilidade Redis retorna503 apenas nas novas solicitações. Idempotência e bloqueios permanecem no PostgreSQL. RECOMMENDATION_POLL_MS e RECOMMENDATION_MAX_ATTEMPTS configuram publicação e tentativas; leases são derivados dos timeouts com margem.
+Redis tem função concreta de rate limiting por usuário para novas solicitações (3 por 300 s por padrão). RECOMMENDATION_RATE_LIMIT e RECOMMENDATION_RATE_WINDOW_SECONDS configuram a política; RECOMMENDATION_RATE_PREFIX define o namespace. Excesso retorna 429 com Retry-After; indisponibilidade Redis retorna 503 apenas nas novas solicitações. Idempotência e bloqueios permanecem no PostgreSQL. RECOMMENDATION_POLL_MS e RECOMMENDATION_MAX_ATTEMPTS configuram publicação e tentativas; leases são derivados dos timeouts com margem.
 
-Configure LLM_BASE_URL, LLM_MODEL e habilite RabbitMQ para gerar recomendações. Ausência de configuração mantém o CRUD funcional e responde indisponibilidade apenas em novas solicitações. A outbox recupera mensagens após quedas e o consumer tolera duplicações com claims/token/lease. Consulte [contrato da API](docs/api.md), [modelo persistido](docs/data-model-phase6.md), [fluxo](docs/diagrams/recommendation-flow.mmd) e o [registro de verificações](dev.md).
+Configure LLM_BASE_URL, LLM_MODEL e habilite RabbitMQ para gerar recomendações. Ausência de configuração mantém o CRUD funcional e responde indisponibilidade apenas em novas solicitações. A outbox recupera mensagens após quedas e o consumer tolera duplicações com claims/token/lease. Consulte [contrato da API](docs/api.md), [modelo persistido](docs/data-model-phase 6.md), [fluxo](docs/diagrams/recommendation-flow.mmd) e o [registro de verificações](dev.md).
 
-Os horários de preferências usam seletores de horas/minutos em formato de24 horas, incluindo fim de janela às24:00; não dependem do formato regional AM/PM do navegador.
+Os horários de preferências usam seletores de horas/minutos em formato de 24 horas, incluindo fim de janela às 24:00; não dependem do formato regional AM/PM do navegador.
 
-## Sequência do projeto
+## Reproduzir os experimentos
 
-Após comprovar os critérios da Fase6 no dev.md, a próxima fase é7: histórico científico, política de retenção/minimização e exportação reprodutível. Experimentos, análise, LAYA condicional e encerramento permanecem fases posteriores; as verificações operacionais com dados artificiais não são experimentos científicos.
+Os experimentos usam o fluxo real de geração e validação, **sem aplicar** ações, e gravam cada execução em `ExperimentResult` (tabela imutável). Protocolo e rubrica estão em `docs/experiments/protocol.v1.md` e `docs/experiments/rubric.v1.md`; os cenários, em `src/modules/evaluation/scenarios/scenario-set.v1.ts`.
 
-## Verificação operacional integrada da Fase6
+1. Aplicar as migrations (`bun run db:migrate`) e conferir o llama-server (`bun run llm:check`).
+2. Executar: `bun run experiment:run --experiment EXP-NNN`. Opções: `--repetitions N` (1–20; padrão do protocolo: 5), `--scenarios CEN-01,CEN-02` (subconjunto) e `--seed-repetition N` (fixa a semente de uma repetição, usado na verificação de determinismo EXP-000). Um código já usado não é sobrescrito.
+3. Avaliar: `bun run experiment:evaluate --experiment EXP-NNN` gera a ficha cega (JSON) com hash; as notas são gravadas com `--evaluator NOME --sheet HASH --scores A01=212,...` (adequação, coerência e utilidade, de 0 a 2), em `ExperimentEvaluation`.
+4. Agregar: `bun run experiment:report --experiment EXP-NNN > EXP-NNN-report.json` lê somente os dados persistidos.
+5. Renderizar: `bun run experiment:render --input EXP-NNN-report.json --out-dir docs/figures` gera tabelas em Markdown e duas figuras SVG legíveis em preto e branco, sem sobrescrever arquivos.
+
+No Coolify, os passos 2 a 4 foram executados como tarefa temporária no `app_tcc`, que alcança `gemma4_tcc` pela rede interna.
+
+## Verificação operacional integrada da Fase 6
 
 `bun run recommendation:check` executa o fluxo real com os serviços configurados e somente fixtures artificiais em schema/filas exclusivos; não é teste unitário nem experimento. O comando requer permissão de criar/remover schema temporário (a mesma usada pela suíte de integração) e mantém intactos os dados da aplicação. Faz uma tentativa de geração, verifica tarefa intacta antes da decisão, aceita explicitamente a proposta artificial e verifica a aplicação; limpa schema/filas ao terminar. A saída JSON contém métricas seguras e pode ser guardada como evidência local. Timeout/modelo/parâmetros vêm do ambiente; versões de prompt, schema de decodificação e validador são informadas na saída.
 
-Os prompts task-recommendation-v2 e task-recommendation-v3 usam `recommendation-decoding-v1` para o subconjunto de JSON Schema aceito pelo servidor observado: preserva a estrutura, formatos, mínimos e até10 ações; omite pattern/maxLength apenas da gramática de geração. A resposta continua validada pelo schema Zod completo, sem relaxar UUID, data, limite de texto ou regras semânticas. Falhas de gramática, saída inválida, limite de tokens e timeout aparecem como FAILED seguro; nenhuma delas modifica tarefas. Consulte o dev.md para falhas e medidas operacionais observadas, sem tratá-las como benchmark científico.
+Os prompts task-recommendation-v2 e task-recommendation-v3 usam `recommendation-decoding-v1` para o subconjunto de JSON Schema aceito pelo servidor observado: preserva a estrutura, formatos, mínimos e até 10 ações; omite pattern/maxLength apenas da gramática de geração. A resposta continua validada pelo schema Zod completo, sem relaxar UUID, data, limite de texto ou regras semânticas. Falhas de gramática, saída inválida, limite de tokens e timeout aparecem como FAILED seguro; nenhuma delas modifica tarefas. Consulte o dev.md para falhas e medidas operacionais observadas, sem tratá-las como benchmark científico.
