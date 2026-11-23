@@ -15,10 +15,16 @@ export class RedisRecommendationLimiter {
       limit: number;
       windowSeconds: number;
       timeoutMs: number;
+      /** Error codes; the defaults are the recommendation ones. Auth reuses the limiter (DEC-060). */
+      codes?: { limited: string; unavailable: string };
     },
   ) {}
-  async consume(userId: string): Promise<void> {
-    const key = `${this.settings.prefix}:${createHash('sha256').update(userId).digest('hex')}`;
+  async consume(subject: string): Promise<void> {
+    const codes = this.settings.codes ?? {
+      limited: 'RECOMMENDATION_RATE_LIMIT',
+      unavailable: 'RECOMMENDATION_RATE_UNAVAILABLE',
+    };
+    const key = `${this.settings.prefix}:${createHash('sha256').update(subject).digest('hex')}`;
     const client = new Redis(this.url, {
       lazyConnect: true,
       connectTimeout: this.settings.timeoutMs,
@@ -45,12 +51,12 @@ export class RedisRecommendationLimiter {
       )
         throw new Error('INVALID_LIMIT_RESULT');
       if (result[0] > this.settings.limit)
-        throw new ApplicationError(429, 'RECOMMENDATION_RATE_LIMIT', {
+        throw new ApplicationError(429, codes.limited, {
           retryAfter: Math.max(1, result[1]),
         });
     } catch (error) {
       if (error instanceof ApplicationError) throw error;
-      throw new ApplicationError(503, 'RECOMMENDATION_RATE_UNAVAILABLE');
+      throw new ApplicationError(503, codes.unavailable);
     } finally {
       client.disconnect();
     }

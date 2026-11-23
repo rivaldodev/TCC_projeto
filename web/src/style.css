@@ -392,6 +392,24 @@ fieldset {
   margin: 12vh auto;
   padding: 24px;
 }
+.profile {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 24px;
+  margin: 0 0 24px;
+  font-size: 14px;
+}
+.profile dt {
+  color: #657080;
+}
+.profile dd {
+  margin: 0;
+}
+.profile-form {
+  display: grid;
+  gap: 14px;
+  max-width: 560px;
+}
 .login form {
   display: grid;
   gap: 18px;

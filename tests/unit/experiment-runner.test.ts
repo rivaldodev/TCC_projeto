@@ -20,6 +20,7 @@ import {
   testScenario,
 } from '../fixtures/experiment-scenario.js';
 import { serverInfoFixture } from '../fixtures/llm.js';
+import { experimentProfileV1 } from '../../src/modules/evaluation/scenarios/experiment-profile.v1.js';
 
 class MemoryStore implements ExperimentStore {
   results: ExperimentResultInput[] = [];
@@ -226,4 +227,42 @@ void test('invalid plans are refused before any generation', async () => {
   ])
     await assert.rejects(runner.run(invalid), /INVALID_EXPERIMENT_PLAN/);
   assert.equal(seen.length, 0);
+});
+
+void test('prompt v4 sends the fixed experiment profile and records its version', async () => {
+  const store = new MemoryStore();
+  const seen: GenerationInput<unknown>[] = [];
+  await new ExperimentRunner(
+    store,
+    provider(
+      () => proposal(scenarioTaskIds.affected, '2026-12-01T23:30:00.000Z'),
+      seen,
+    ),
+    settings,
+  ).run({ ...plan, experimentCode: 'EXP-002', repetitions: 1, prompt: 'v4' });
+  const context = JSON.parse(seen[0]?.messages[1]?.content ?? '{}') as {
+    hobbies?: string[];
+  };
+  assert.deepEqual(context.hobbies, [...experimentProfileV1.hobbies]);
+  assert.equal(store.results[0]?.promptVersion, 'task-recommendation-v4');
+  assert.equal(
+    store.results[0]?.parameters.profileVersion,
+    'experiment-profile-v1',
+  );
+});
+
+void test('the default prompt stays v3 without hobbies, as in EXP-001', async () => {
+  const store = new MemoryStore();
+  const seen: GenerationInput<unknown>[] = [];
+  await new ExperimentRunner(
+    store,
+    provider(
+      () => proposal(scenarioTaskIds.affected, '2026-12-01T23:30:00.000Z'),
+      seen,
+    ),
+    settings,
+  ).run({ ...plan, repetitions: 1 });
+  assert.ok(!(seen[0]?.messages[1]?.content ?? '').includes('hobbies'));
+  assert.equal(store.results[0]?.promptVersion, 'task-recommendation-v3');
+  assert.equal(store.results[0]?.parameters.profileVersion, undefined);
 });

@@ -5,9 +5,9 @@ import { agendaTransaction } from '../../../infrastructure/database/agenda-trans
 import type { Database } from '../../../infrastructure/database/client.js';
 import type { LlmProvider } from '../../llm/llm-provider.js';
 import {
-  taskRecommendationInputV3,
-  taskRecommendationPromptVersionV3,
-} from '../../llm/prompts/task-recommendation.v3.js';
+  taskRecommendationInputV4,
+  taskRecommendationPromptVersionV4,
+} from '../../llm/prompts/task-recommendation.v4.js';
 import { recommendationDecodingSchemaV1 } from '../../llm/prompts/recommendation-decoding.v1.js';
 import { PrismaPreferenceRepository } from '../../preferences/persistence/prisma-preference-repository.js';
 import { PrismaTaskRepository } from '../../tasks/persistence/prisma-task-repository.js';
@@ -91,7 +91,7 @@ export class RecommendationWorker {
       userId: claim.userId,
       attempt: claim.attempts,
       model: this.settings.model || 'unconfigured',
-      promptVersion: taskRecommendationPromptVersionV3,
+      promptVersion: taskRecommendationPromptVersionV4,
       validationVersion: recommendationValidationVersion,
       parameters,
       runtime: runtimeDescription(),
@@ -105,7 +105,7 @@ export class RecommendationWorker {
       const unavailable = unavailableSchema.parse(claim.unavailable);
       const owner = await this.db.user.findUniqueOrThrow({
         where: { id: claim.userId },
-        select: { timezone: true },
+        select: { timezone: true, hobbies: true },
       });
       const context = await this.builder.build({
         userId: claim.userId,
@@ -116,6 +116,7 @@ export class RecommendationWorker {
         additionalContext: claim.additionalContext,
       });
       context.unavailable = unavailable;
+      context.hobbies = owner.hobbies;
       await this.db.llmInteraction.updateMany({
         where: {
           requestId: claim.id,
@@ -131,7 +132,7 @@ export class RecommendationWorker {
       });
       const service = new RecommendationGenerationService(
         tracedProvider(this.provider, trace),
-        taskRecommendationInputV3,
+        taskRecommendationInputV4,
       );
       const generated = await service.generate(
         context,

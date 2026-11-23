@@ -16,12 +16,15 @@ import { taskRoutes } from '../modules/tasks/presentation/routes.js';
 import { UserRepository } from '../modules/users/persistence/user-repository.js';
 import { recommendationRoutes } from '../modules/recommendations/presentation/routes.js';
 import type { RecommendationRequestService } from '../modules/recommendations/application/request-service.js';
+import type { AccountService } from '../modules/auth/account-service.js';
+import { authRoutes } from '../modules/auth/routes.js';
 
 export function registerCore(
   app: FastifyInstance,
   db: Database,
   schema: string,
   recommendations?: RecommendationRequestService,
+  accounts?: AccountService,
 ) {
   const tasks = new TaskService(new PrismaTaskRepository(db, schema));
   const categories = new CategoryService(new PrismaCategoryRepository(db));
@@ -32,12 +35,14 @@ export function registerCore(
   void app.register(
     (api, _options, done) => {
       api.decorateRequest('identity', null);
+      api.decorateRequest('bearerToken', null);
       api.addHook('onRequest', authenticationHook(users));
       api.addHook('onSend', async (_request, reply, payload) => {
         reply.header('Cache-Control', 'no-store');
         return payload;
       });
       api.get('/me', (request) => Promise.resolve(authenticatedUser(request)));
+      if (accounts) authRoutes(api, accounts, users);
       taskRoutes(api, tasks);
       categoryRoutes(api, categories);
       preferenceRoutes(api, preferences);

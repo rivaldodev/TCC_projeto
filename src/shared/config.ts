@@ -93,6 +93,22 @@ const configSchema = z.object({
     .min(1)
     .max(10)
     .default(3),
+  TRUST_PROXY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  AUTH_RATE_LIMIT: z.coerce.number().int().min(1).max(100).default(10),
+  AUTH_RATE_WINDOW_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(86400)
+    .default(900),
+  AUTH_RATE_PREFIX: z
+    .string()
+    .regex(/^[a-z][a-z0-9_.-]{0,79}$/)
+    .default('auth-rate'),
+  SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(12),
   HEALTH_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(5000),
   HEALTH_CACHE_TTL_MS: z.coerce.number().int().min(0).max(30000).default(1000),
   LLM_BASE_URL: z

@@ -16,6 +16,7 @@ export function buildApp(
       requestIdLogLabel: 'requestId',
     }),
     requestIdHeader: false,
+    trustProxy: config.TRUST_PROXY,
     bodyLimit: 16384,
     requestTimeout: 10000,
     forceCloseConnections: 'idle',
@@ -42,6 +43,8 @@ export function buildApp(
         statusCode: error.statusCode,
       });
       if (error.statusCode === 401) reply.header('WWW-Authenticate', 'Bearer');
+      if (error.details?.retryAfter)
+        reply.header('Retry-After', error.details.retryAfter);
       void reply
         .code(error.statusCode)
         .send({ error: error.code, ...error.details });

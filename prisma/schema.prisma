@@ -42,11 +42,27 @@ model User {
   name String @db.VarChar(100)
   timezone String @db.VarChar(100)
   apiTokenHash String @unique @db.Char(64)
+  username String? @unique @db.VarChar(40)
+  passwordHash String? @db.VarChar(200)
+  hobbies String[] @default([]) @db.VarChar(60)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  sessions UserSession[]
   tasks Task[]
   categories Category[]
   preferences UserPreference[]
   recommendationRequests RecommendationRequest[]
+}
+
+model UserSession {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  tokenHash String @unique @db.Char(64)
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Category {
