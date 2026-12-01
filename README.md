@@ -44,17 +44,40 @@ O processo continua disponível se um serviço cair: liveness permanece 200 e re
 
 ## Implantar no Coolify
 
-`docker-compose.yml` define três serviços na rede externa `coolify`, sem portas publicadas no host:
+Esta branch (`feat/s21-ultra`, DEC-057) adapta a implantação para o Coolify de um Samsung Galaxy S21 Ultra (ARM64, 8 núcleos, 16 GB de RAM). A branch `main` mantém a implantação no servidor x86-64, com PostgreSQL, Redis e RabbitMQ externos e o Gemma 4 26B A4B.
 
-| Serviço      | Função                                                                   | Endereço interno         |
-| ------------ | ------------------------------------------------------------------------ | ------------------------ |
-| `app_tcc`    | Aplicação (API, frontend compilado, publicador e consumer), `Dockerfile` | `http://app_tcc:3000`    |
-| `gemma4_tcc` | llama.cpp `llama-server`, alias `gemma4`                                 | `http://gemma4_tcc:8080` |
-| `laya_tcc`   | LAYA, ainda **não integrado** ao código (Fase 10 condicional)            | `http://laya_tcc:8000`   |
+`docker-compose.yml` define quatro serviços na rede externa `coolify`, sem portas publicadas no host:
 
-A aplicação chama o llama.cpp pela rede interna (`LLM_BASE_URL=http://gemma4_tcc:8080` por padrão), sem passar pelo proxy HTTPS. PostgreSQL, Redis e RabbitMQ continuam externos: `DATABASE_URL`, `REDIS_URL` e `RABBITMQ_URL` são obrigatórios e devem ser preenchidos nas variáveis do recurso no Coolify. As demais variáveis têm os padrões do `.env.example`, exceto `LLM_TIMEOUT`, que usa o teto aceito (600000) até que a latência na rede interna seja observada. O domínio público é atribuído ao serviço `app_tcc`, porta 3000.
+| Serviço        | Função                                                                   | Endereço interno      |
+| -------------- | ------------------------------------------------------------------------ | --------------------- |
+| `app_tcc`      | Aplicação (API, frontend compilado, publicador e consumer), `Dockerfile` | `http://app_tcc:3000` |
+| `postgres_tcc` | PostgreSQL 17, volume `postgres-data`                                    | `postgres_tcc:5432`   |
+| `redis_tcc`    | Redis 8 com senha e AOF, volume `redis-data`                             | `redis_tcc:6379`      |
+| `rabbitmq_tcc` | RabbitMQ 4, volume `rabbitmq-data`                                       | `rabbitmq_tcc:5672`   |
 
-O container não aplica migrations no bootstrap. Quando houver migration pendente, execute `bun run db:migrate` no terminal do container `app_tcc`; usuários são provisionados com `bun run user:create` pelo mesmo terminal. A verificação operacional ponta a ponta (`bun run recommendation:check`) também roda nesse terminal, pois só ele alcança `gemma4_tcc`; ela cria e remove um schema temporário e filas próprias, sem tocar nos dados da aplicação. O `gemma4_tcc` baixa os pesos no primeiro início (volume `gemma4-models`) e depende do build do llama.cpp em `/root/llama.cpp/build/bin` no host.
+O serviço `laya_tcc` não faz parte desta branch: reserva 8 CPUs, que são todas as do aparelho, e não está integrado ao código (Fase 10 condicional).
+
+`DATABASE_URL`, `REDIS_URL` e `RABBITMQ_URL` são montadas pelo Compose a partir de três variáveis **obrigatórias** do recurso no Coolify: `POSTGRES_PASSWORD`, `REDIS_PASSWORD` e `RABBITMQ_PASSWORD`. Como entram nas URLs sem codificação, devem conter apenas letras e dígitos. `app_tcc` só inicia depois que os três serviços estão saudáveis. As demais variáveis têm os padrões do `.env.example`, exceto `LLM_TIMEOUT`, que usa o teto aceito (600000) até que a latência no aparelho seja observada. O domínio público é atribuído ao serviço `app_tcc`, porta 3000.
+
+### llama.cpp fora do Coolify
+
+Por solicitação do usuário, o `llama-server` com o Gemma 4 não é gerenciado pelo Coolify: roda como container próprio no aparelho, na rede `coolify`, com o alias `gemma4_tcc`. Assim uma reimplantação da aplicação não reinicia nem recarrega o modelo. A aplicação o alcança em `LLM_BASE_URL=http://gemma4_tcc:8080` (padrão do Compose), sem passar pelo proxy HTTPS.
+
+```sh
+docker run -d --name gemma4_tcc --restart unless-stopped --init \
+  --network coolify --network-alias gemma4_tcc \
+  -e LLAMA_CACHE=/models -v gemma4-models:/models \
+  ghcr.io/ggml-org/llama.cpp:server \
+  --hf-repo ggml-org/gemma-4-E2B-it-GGUF:Q4_0 --alias gemma4 \
+  --host 0.0.0.0 --port 8080 --threads 4 --threads-batch 8 \
+  --ctx-size 16384 --parallel 1 --reasoning off --no-mmproj
+```
+
+A imagem oficial é multi-arquitetura; o binário compilado no host da `main` é x86-64 e não executa no aparelho. O Exynos 2100 tem 4 núcleos de desempenho, daí `--threads 4`. Os pesos são baixados no primeiro início para o volume `gemma4-models`, e o projetor de visão não é carregado. Para trocar de modelo, recrie o container com outro `--hf-repo`.
+
+### Primeira implantação
+
+O container não aplica migrations no bootstrap. Como o banco desta implantação nasce vazio, execute `bun run db:migrate` no terminal do container `app_tcc` antes do primeiro uso; usuários são provisionados com `bun run user:create` pelo mesmo terminal. A verificação operacional ponta a ponta (`bun run recommendation:check`) também roda nesse terminal, pois só ele alcança `gemma4_tcc`; ela cria e remove um schema temporário e filas próprias, sem tocar nos dados da aplicação.
 
 ## Verificar
 

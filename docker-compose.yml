@@ -1,8 +1,11 @@
-# Implantação no Coolify: aplicação + Gemma 4 (geração) + LAYA (decisões tipadas).
+# Implantação no Coolify de um Samsung Galaxy S21 Ultra (branch feat/s21-ultra, DEC-057):
+# aplicação + PostgreSQL, Redis e RabbitMQ, todos em ARM64.
 # Os serviços ficam apenas na rede Docker externa 'coolify'; não publicam portas.
-# A aplicação alcança o llama.cpp pela rede interna, sem o proxy HTTPS que encerrava
-# conexões longas (dev.md, 27/10/2026). PostgreSQL, Redis e RabbitMQ continuam externos.
-# LAYA_IMAGE pode ser fixada em uma tag/digest validado em seu registry.
+# O llama.cpp com o Gemma 4 roda fora do Coolify, na mesma rede, com o alias
+# 'gemma4_tcc' (README, seção "Implantar no Coolify"). A aplicação o alcança pela
+# rede interna, sem o proxy HTTPS que encerrava conexões longas (dev.md, 27/10/2026).
+# Na branch main, PostgreSQL, Redis e RabbitMQ são externos; aqui sobem no próprio
+# aparelho, por solicitação do usuário.
 services:
   # Nomes em minúsculas: o Coolify deriva deles a tag da imagem construída, e o
   # cliente HTTP envia o hostname em minúsculas ao resolver o DNS interno.
@@ -10,6 +13,13 @@ services:
     build: .
     restart: unless-stopped
     init: true
+    depends_on:
+      postgres_tcc:
+        condition: service_healthy
+      redis_tcc:
+        condition: service_healthy
+      rabbitmq_tcc:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       HOST: 0.0.0.0
@@ -17,10 +27,11 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       HEALTH_TIMEOUT_MS: ${HEALTH_TIMEOUT_MS:-5000}
       HEALTH_CACHE_TTL_MS: ${HEALTH_CACHE_TTL_MS:-1000}
-      DATABASE_URL: ${DATABASE_URL:?}
+      # As senhas entram na URL sem codificação: usar apenas letras e dígitos.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-task_manager}:${POSTGRES_PASSWORD:?}@postgres_tcc:5432/${POSTGRES_DB:-task_manager}
       DATABASE_SCHEMA: ${DATABASE_SCHEMA:-task_manager}
-      REDIS_URL: ${REDIS_URL:?}
-      RABBITMQ_URL: ${RABBITMQ_URL:?}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis_tcc:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-task_manager}:${RABBITMQ_PASSWORD:?}@rabbitmq_tcc:5672/%2F
       RABBITMQ_ENABLED: ${RABBITMQ_ENABLED:-true}
       RABBITMQ_PREFIX: ${RABBITMQ_PREFIX:-task-manager}
       RABBITMQ_TIMEOUT_MS: ${RABBITMQ_TIMEOUT_MS:-5000}
@@ -36,7 +47,7 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-http://gemma4_tcc:8080}
       LLM_MODEL: ${LLM_MODEL:-gemma4}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      # Teto aceito pela configuração; ajustar após observar a latência na rede interna.
+      # Teto aceito pela configuração; ajustar após observar a latência no aparelho.
       LLM_TIMEOUT: ${LLM_TIMEOUT:-600000}
       LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.2}
       LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-512}
@@ -46,76 +57,83 @@ services:
     networks:
       - coolify
 
-  gemma4_tcc:
-    image: ubuntu:24.04
+  postgres_tcc:
+    image: postgres:17-alpine
     restart: unless-stopped
-    init: true
     environment:
-      DEBIAN_FRONTEND: noninteractive
-      LLAMA_CACHE: /models
-      LD_LIBRARY_PATH: /llama-bin
-      OPENBLAS_NUM_THREADS: '16'
-      OMP_NUM_THREADS: '16'
+      POSTGRES_USER: ${POSTGRES_USER:-task_manager}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:-task_manager}
     volumes:
-      - /root/llama.cpp/build/bin:/llama-bin:ro
-      - gemma4-models:/models
+      - postgres-data:/var/lib/postgresql/data
     expose:
-      - '8080'
+      - '5432'
     networks:
       - coolify
-    command:
-      - /bin/bash
-      - -lc
-      - >-
-        apt-get update &&
-        apt-get install -y --no-install-recommends
-        ca-certificates curl libopenblas-dev libssl-dev libgomp1 &&
-        rm -rf /var/lib/apt/lists/* &&
-        exec /llama-bin/llama-server
-        --hf-repo ggml-org/gemma-4-26B-A4B-it-GGUF:Q4_0
-        --alias gemma4
-        --host 0.0.0.0
-        --port 8080
-        --threads 16
-        --threads-batch 24
-        --ctx-size 16384
-        --parallel 1
-        --reasoning off
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
-  laya_tcc:
-    image: ${LAYA_IMAGE:-hrodicus/laya-service:latest}
-    pull_policy: always
+  redis_tcc:
+    image: redis:8-alpine
     restart: unless-stopped
-    init: true
     environment:
-      LAYA_HOST: 0.0.0.0
-      LAYA_PORT: '8000'
-      LAYA_DEVICE: cpu
-      LAYA_THREADS: '8'
-      OMP_NUM_THREADS: '8'
-      LAYA_MODELS: multilingual
-      LAYA_DEFAULT_MODEL: multilingual
-      LAYA_PRELOAD: '1'
-      HF_HUB_OFFLINE: '1'
-      TOKENIZERS_PARALLELISM: 'false'
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?}
+      - --appendonly
+      - 'yes'
+    volumes:
+      - redis-data:/data
     expose:
-      - '8000'
+      - '6379'
     networks:
       - coolify
-    cpus: 8.0
     healthcheck:
       test:
         - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=10)"
-      interval: 30s
-      timeout: 15s
-      retries: 5
-      start_period: 180s
+        - redis-cli
+        - ping
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq_tcc:
+    image: rabbitmq:4-alpine
+    restart: unless-stopped
+    # O nome do nó deriva do hostname; fixá-lo mantém os dados entre recriações.
+    hostname: rabbitmq-tcc
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-task_manager}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    expose:
+      - '5672'
+    networks:
+      - coolify
+    healthcheck:
+      test:
+        - CMD
+        - rabbitmq-diagnostics
+        - -q
+        - ping
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
 
 volumes:
-  gemma4-models:
+  postgres-data:
+  redis-data:
+  rabbitmq-data:
 
 networks:
   coolify:
