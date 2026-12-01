@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { errorText } from './api';
+import { newIdempotencyKey } from './idempotency';
 import type { Api, Category } from './api';
 import {
   buildPlanRequest,
@@ -145,7 +146,7 @@ export function Planning({
                 '/plan-requests',
                 planRequestSchema,
                 'POST',
-                buildPlanRequest(period, zone, focus, crypto.randomUUID()),
+                buildPlanRequest(period, zone, focus, newIdempotencyKey()),
               ),
             );
           });

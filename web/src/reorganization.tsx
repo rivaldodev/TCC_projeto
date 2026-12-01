@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { Api, errorText } from './api';
+import { newIdempotencyKey } from './idempotency';
 import type { Task } from './api';
 import {
   buildRecommendationRequest,
@@ -44,7 +45,7 @@ export function Reorganization({
       additionalContext: '',
     };
   });
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [key, setKey] = useState(() => newIdempotencyKey());
   const [request, setRequest] = useState<RecommendationRequest | null>(null);
   const [history, setHistory] = useState<RecommendationRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -182,7 +183,7 @@ export function Reorganization({
                   disabled={action.busy || pending}
                   onClick={() => {
                     setRequest(null);
-                    setKey(crypto.randomUUID());
+                    setKey(newIdempotencyKey());
                   }}
                 >
                   Nova solicitação
@@ -219,7 +220,7 @@ export function Reorganization({
               busy={action.busy}
               change={(next) => {
                 setValues(next);
-                setKey(crypto.randomUUID());
+                setKey(newIdempotencyKey());
               }}
               submit={() =>
                 void action.run(async () => {
