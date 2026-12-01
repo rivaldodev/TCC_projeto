@@ -22,7 +22,10 @@ COPY tests/integration ./tests/integration
 
 # Valores fictícios só satisfazem a validação de configuração do Prisma durante o build;
 # nenhum serviço é contatado e as credenciais reais chegam pelo ambiente em execução.
-RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
+# `env -i` isola o build das variáveis que o Coolify injeta como ARG: as que estão
+# vazias no painel chegariam como texto vazio e seriam recusadas pela validação.
+RUN env -i PATH="$PATH" HOME="$HOME" \
+    DATABASE_URL=postgresql://build:build@localhost:5432/build \
     REDIS_URL=redis://localhost:6379/0 \
     RABBITMQ_URL=amqp://localhost:5672 \
     bun run build
