@@ -29,6 +29,8 @@ export const decisionInputSchema = z.discriminatedUnion('decision', [
   z.strictObject({
     decision: z.literal('ACCEPTED'),
     confirmed: z.literal(true),
+    /** Plans only: indices of the suggested items the user confirmed (DEC-063). */
+    items: z.array(z.int().min(0).max(9)).min(1).max(10).optional(),
   }),
   z.strictObject({
     decision: z.literal('REJECTED'),

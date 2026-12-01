@@ -47,6 +47,7 @@ function row(overrides: Partial<HistoryRow> = {}): HistoryRow {
   return {
     id: '22222222-2222-4222-8222-222222222222',
     userId,
+    kind: 'REORGANIZE',
     affectedTaskId: '33333333-3333-4333-8333-333333333333',
     status: 'COMPLETED',
     horizonFrom: at,
@@ -77,6 +78,7 @@ function row(overrides: Partial<HistoryRow> = {}): HistoryRow {
         userId,
         decision: 'ACCEPTED',
         confirmed: true,
+        selectedItems: [],
         createdAt: at,
       },
     },

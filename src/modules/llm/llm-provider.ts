@@ -33,6 +33,10 @@ export interface SamplingParameters {
 export interface GenerationInput<T> {
   promptVersion: string;
   sampling?: SamplingParameters;
+  /** Output budget of this prompt; wins over sampling and configuration (plans need more). */
+  maxTokens?: number;
+  /** Request timeout for this prompt; wins over LLM_TIMEOUT (plans use PLAN_LLM_TIMEOUT). */
+  timeoutMs?: number;
   decodingSchema?: { version: string; schema: Record<string, unknown> };
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
   outputSchema: z.ZodType<T>;

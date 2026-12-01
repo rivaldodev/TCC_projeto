@@ -4,6 +4,7 @@ import { ConfigurationError, readConfig } from '../shared/config.js';
 import { buildApp } from './app.js';
 import { createDatabase } from '../infrastructure/database/client.js';
 import { registerCore } from './core.js';
+import { createAccountService } from './accounts.js';
 import { registerRecommendations } from './recommendations-runtime.js';
 
 async function main() {
@@ -14,7 +15,13 @@ async function main() {
   );
   app.addHook('onClose', () => database.$disconnect());
   const recommendations = registerRecommendations(app, database, config);
-  registerCore(app, database, config.DATABASE_SCHEMA, recommendations.service);
+  registerCore(
+    app,
+    database,
+    config.DATABASE_SCHEMA,
+    recommendations.service,
+    createAccountService(database, config),
+  );
   registerFrontend(app, config.NODE_ENV === 'development');
   let stopping = false;
   const shutdown = (signal: string) => {

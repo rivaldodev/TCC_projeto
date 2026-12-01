@@ -3,6 +3,7 @@ import { ApplicationError } from '../../../shared/application-error.js';
 import type { ContextTask } from '../domain/context.js';
 import type { TaskRecord } from '../../tasks/domain/task.js';
 import type { ValidationConditions } from '../domain/validate-recommendation.js';
+import type { PlanConditions } from '../domain/validate-plan.js';
 
 export async function loadValidationConditions(
   db: Prisma.TransactionClient,
@@ -59,6 +60,29 @@ export async function loadValidationConditions(
       }),
     ),
     unavailable: unavailable.map((block) => ({ ...block })),
+  };
+}
+
+/** Validation conditions plus the user's categories, read in the same agenda transaction. */
+export async function loadPlanConditions(
+  db: Prisma.TransactionClient,
+  userId: string,
+  unavailable: readonly { from: string; to: string }[],
+  now = new Date(),
+): Promise<PlanConditions & { categories: { id: string; name: string }[] }> {
+  const [conditions, categories] = await Promise.all([
+    loadValidationConditions(db, userId, unavailable, now),
+    db.category.findMany({
+      where: { userId },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+      take: 100,
+    }),
+  ]);
+  return {
+    ...conditions,
+    categories,
+    categoryIds: new Set(categories.map((category) => category.id)),
   };
 }
 

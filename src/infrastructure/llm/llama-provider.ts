@@ -24,6 +24,8 @@ const inputSchema = z.object({
       seed: z.int().min(0).max(2147483647),
     })
     .optional(),
+  maxTokens: z.int().min(1).max(8192).optional(),
+  timeoutMs: z.int().min(100).max(600000).optional(),
   decodingSchema: z
     .strictObject({
       version: z.string().trim().min(1).max(100),
@@ -117,7 +119,8 @@ export class LlamaProvider implements LlmProvider {
       metric.promptVersion = parsed.data.promptVersion;
       const sampling = parsed.data.sampling;
       metric.temperature = sampling?.temperature ?? this.settings.temperature;
-      metric.maxTokens = sampling?.maxTokens ?? this.settings.maxTokens;
+      metric.maxTokens =
+        parsed.data.maxTokens ?? sampling?.maxTokens ?? this.settings.maxTokens;
       if (sampling) metric.seed = sampling.seed;
       let schema: unknown;
       try {
@@ -132,7 +135,10 @@ export class LlamaProvider implements LlmProvider {
         throw new LlmError('LLM_INVALID_INPUT');
       }
       const raw = await requestJson(
-        this.settings,
+        {
+          ...this.settings,
+          timeoutMs: parsed.data.timeoutMs ?? this.settings.timeoutMs,
+        },
         '/v1/chat/completions',
         {
           model: this.settings.model,

@@ -18,6 +18,7 @@ const argsSchema = z.strictObject({
   repetitions: z.coerce.number().int().min(1).max(20).optional(),
   scenarios: z.string().min(1).optional(),
   'seed-repetition': z.coerce.number().int().min(1).optional(),
+  prompt: z.enum(['v3', 'v4', 'v5', 'v6']).default('v3'),
 });
 
 try {
@@ -27,6 +28,7 @@ try {
       repetitions: { type: 'string' },
       scenarios: { type: 'string' },
       'seed-repetition': { type: 'string' },
+      prompt: { type: 'string' },
     },
   });
   const args = argsSchema.parse(values);
@@ -54,6 +56,7 @@ try {
       scenarioSetVersion: scenarioSetV1Version,
       scenarios,
       repetitions: args.repetitions ?? experimentProtocolV1.repetitions,
+      prompt: args.prompt,
       ...(args['seed-repetition'] === undefined
         ? {}
         : { seedRepetition: args['seed-repetition'] }),
@@ -67,6 +70,7 @@ try {
         scenarios: scenarios.map((scenario) => scenario.code),
         repetitions: plan.repetitions,
         seedRepetition: plan.seedRepetition ?? null,
+        prompt: plan.prompt,
         runtime: `Bun ${process.versions.bun ?? 'unavailable'}`,
         startedAt: new Date().toISOString(),
       })}\n`,
@@ -88,7 +92,7 @@ try {
   }
 } catch (error) {
   process.stderr.write(
-    `EXPERIMENT_RUN_FAILED: ${error instanceof z.ZodError ? 'argumentos inválidos (--experiment EXP-NNN [--repetitions N] [--scenarios CEN-01,...] [--seed-repetition N])' : safeCode(error)}.\n`,
+    `EXPERIMENT_RUN_FAILED: ${error instanceof z.ZodError ? 'argumentos inválidos (--experiment EXP-NNN [--repetitions N] [--scenarios CEN-01,...] [--seed-repetition N] [--prompt v3|v4|v5|v6])' : safeCode(error)}.\n`,
   );
   process.exitCode = 1;
 }

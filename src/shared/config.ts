@@ -93,6 +93,22 @@ const configSchema = z.object({
     .min(1)
     .max(10)
     .default(3),
+  TRUST_PROXY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  AUTH_RATE_LIMIT: z.coerce.number().int().min(1).max(100).default(10),
+  AUTH_RATE_WINDOW_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(86400)
+    .default(900),
+  AUTH_RATE_PREFIX: z
+    .string()
+    .regex(/^[a-z][a-z0-9_.-]{0,79}$/)
+    .default('auth-rate'),
+  SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(12),
   HEALTH_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(5000),
   HEALTH_CACHE_TTL_MS: z.coerce.number().int().min(0).max(30000).default(1000),
   LLM_BASE_URL: z
@@ -108,6 +124,13 @@ const configSchema = z.object({
   LLM_MODEL: z.string().default(''),
   LLM_API_KEY: z.string().default(''),
   LLM_TIMEOUT: z.coerce.number().int().min(100).max(600000).default(60000),
+  /** Plans generate several items; EXP-006 showed weeks reaching 120 s (DEC-063). */
+  PLAN_LLM_TIMEOUT: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .max(600000)
+    .default(180000),
   LLM_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.2),
   LLM_MAX_TOKENS: z.coerce.number().int().min(1).max(32768).default(512),
   LLM_MAX_RESPONSE_BYTES: z.coerce

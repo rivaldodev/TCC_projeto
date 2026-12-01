@@ -4,7 +4,15 @@ export const userSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   timezone: z.string(),
+  username: z.string().nullable(),
+  hobbies: z.array(z.string()),
 });
+export const sessionSchema = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/),
+  expiresAt: date,
+  user: userSchema,
+});
+export type SessionGrant = z.infer<typeof sessionSchema>;
 export type User = z.infer<typeof userSchema>;
 export const categorySchema = z.object({ id: z.uuid(), name: z.string() });
 export type Category = z.infer<typeof categorySchema>;
@@ -45,7 +53,13 @@ export const preferenceSchema = z.object({
 });
 export type Preference = z.infer<typeof preferenceSchema>;
 const messages: Record<string, string> = {
-  UNAUTHORIZED: 'Token inválido ou acesso encerrado. Entre novamente.',
+  UNAUTHORIZED: 'Sessão inválida ou encerrada. Entre novamente.',
+  INVALID_CREDENTIALS: 'Usuário ou senha incorretos.',
+  USERNAME_TAKEN: 'Esse nome de usuário já está em uso. Escolha outro.',
+  AUTH_RATE_LIMIT:
+    'Muitas tentativas de acesso. Aguarde alguns minutos antes de tentar novamente.',
+  AUTH_RATE_UNAVAILABLE:
+    'Não foi possível verificar o limite de tentativas. Tente novamente mais tarde.',
   TASK_CONFLICT:
     'Esse horário se sobrepõe a outra tarefa. Escolha outro intervalo.',
   STALE_VERSION:
@@ -55,6 +69,10 @@ const messages: Record<string, string> = {
   CATEGORY_IN_USE: 'Essa categoria está em uso e não pode ser excluída.',
   INVALID_INPUT: 'Confira os campos informados.',
   INVALID_CATEGORY: 'A categoria não está mais disponível.',
+  PLAN_ITEMS_REQUIRED: 'Selecione ao menos uma sugestão para criar.',
+  PLAN_INVALID_SELECTION: 'A seleção não corresponde às sugestões do plano.',
+  PLAN_ITEM_STALE:
+    'Uma sugestão selecionada não cabe mais na agenda atual. Nada foi criado; gere um novo plano.',
   TASK_NOT_FOUND: 'A tarefa não está mais disponível.',
   CONCURRENT_CHANGE:
     'Houve uma alteração simultânea. Atualize os dados e tente novamente.',
@@ -126,7 +144,7 @@ export class Api {
       response = await fetch(`/api${path}`, {
         method,
         headers: {
-          Authorization: `Bearer ${this.token}`,
+          ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -180,6 +198,29 @@ export class Api {
   }
 }
 export const removed = z.undefined();
+/** Calls the public account routes, which take no token (DEC-060). */
+export function authenticate(
+  path: '/auth/login' | '/auth/register',
+  body: Record<string, unknown>,
+): Promise<SessionGrant> {
+  return new Api('', () => undefined).request(
+    path,
+    sessionSchema,
+    'POST',
+    body,
+  );
+}
+/** One interest per line, trimmed and without duplicates or empty lines. */
+export function parseHobbies(text: string): string[] {
+  return [
+    ...new Set(
+      text
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
 export function errorText(error: unknown) {
   return error instanceof Error
     ? error.message

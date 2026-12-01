@@ -57,6 +57,15 @@ export const storedContextSchema = z.strictObject({
   preferences: z.array(preferenceSchema).max(100),
   additionalContext: z.string().max(2000),
   unavailable: unavailableSchema.default([]),
+  /** Present from prompt v4 on (DEC-060); older snapshots have no hobbies. */
+  hobbies: z.array(z.string().min(1).max(60)).max(10).optional(),
+  /** Present from prompt v5 on (DEC-061). */
+  candidateSlots: z
+    .array(
+      z.strictObject({ scheduledAt: date, inPreferredWindow: z.boolean() }),
+    )
+    .max(24)
+    .optional(),
 });
 const actionsSchema = z
   .array(

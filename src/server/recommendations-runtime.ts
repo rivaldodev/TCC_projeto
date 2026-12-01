@@ -33,12 +33,13 @@ export function registerRecommendations(
     limiter,
     enabled,
   );
-  const leaseMs = config.LLM_TIMEOUT + 30000;
+  const leaseMs = Math.max(config.LLM_TIMEOUT, config.PLAN_LLM_TIMEOUT) + 30000;
   const worker = new RecommendationWorker(
     db,
     config.DATABASE_SCHEMA,
     {
       timeoutMs: config.LLM_TIMEOUT,
+      planTimeoutMs: config.PLAN_LLM_TIMEOUT,
       leaseMs,
       maxAttempts: config.RECOMMENDATION_MAX_ATTEMPTS,
       model: config.LLM_MODEL,

@@ -341,7 +341,15 @@ void test(
         assert.deepEqual(
           (await client.query('SELECT row_to_json(u) AS value FROM "User" u'))
             .rows,
-          usersBefore.rows,
+          // DEC-060 only adds account columns, with neutral values for existing users.
+          usersBefore.rows.map((row: { value: object }) => ({
+            value: {
+              ...row.value,
+              username: null,
+              passwordHash: null,
+              hobbies: [],
+            },
+          })),
         );
       } finally {
         await client.query('ROLLBACK');
