@@ -76,7 +76,11 @@ export function planDecodingSchemaV2(context: PlanContext) {
     additionalProperties: false,
     required: ['block', 'category', 'title'],
     properties: {
-      block: { type: 'integer', enum: blocks },
+      // Sem blocos livres, a lista de itens já é limitada a zero; um enum vazio é
+      // recusado pelo llama-server atual ("enum must be a non-empty array").
+      block: blocks.length
+        ? { type: 'integer', enum: blocks }
+        : { type: 'integer' },
       category: names.length
         ? { type: 'string', enum: names }
         : { type: 'null' },
