@@ -11,7 +11,7 @@ import {
   type PlanRequest,
 } from './plan-api';
 import { showTime } from './time';
-import { ErrorNotice, useAction } from './ui';
+import { ErrorNotice, useAction, useFitRows } from './ui';
 
 const periods: Record<PlanPeriod, string> = {
   TODAY: 'Hoje (a partir de agora)',
@@ -32,6 +32,7 @@ export function Planning({
   const [focus, setFocus] = useState('');
   const [request, setRequest] = useState<PlanRequest | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
+  const [first, setFirst] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [pollError, setPollError] = useState('');
   const action = useAction();
@@ -88,6 +89,7 @@ export function Planning({
 
   function show(next: PlanRequest | null) {
     setRequest(next);
+    setFirst(0);
     const plan = next?.recommendation;
     setSelected(
       plan?.decision
@@ -116,8 +118,13 @@ export function Planning({
   }
 
   const plan = request?.recommendation;
+  const fit = useFitRows(48, 44);
+  const total = plan?.items.length ?? 0;
+  const pageSize = fit.rows || total;
+  const start = pageSize > 0 ? Math.floor(first / pageSize) * pageSize : 0;
+  const visible = plan?.items.slice(start, start + pageSize) ?? [];
   return (
-    <section>
+    <section className="page">
       <div className="page-head">
         <div>
           <p className="eyebrow">Recomendações</p>
@@ -168,7 +175,7 @@ export function Planning({
         <label>
           O que priorizar (opcional; orienta só o conteúdo, não os horários)
           <textarea
-            rows={2}
+            rows={1}
             maxLength={500}
             value={focus}
             placeholder="Ex.: quero estudar mais para a prova de cálculo"
@@ -182,42 +189,67 @@ export function Planning({
       {request && <PlanState request={request} />}
       {plan && plan.items.length > 0 && (
         <>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th aria-label="Selecionar" />
-                  <th>Horário</th>
-                  <th>Tarefa</th>
-                  <th>Categoria</th>
-                </tr>
-              </thead>
-              <tbody>
-                {plan.items.map((item) => (
-                  <tr key={item.index}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={`Incluir ${item.title}`}
-                        disabled={Boolean(plan.decision) || action.busy}
-                        checked={selected.includes(item.index)}
-                        onChange={(event) =>
-                          setSelected((current) =>
-                            event.target.checked
-                              ? [...current, item.index]
-                              : current.filter((index) => index !== item.index),
-                          )
-                        }
-                      />
-                    </td>
-                    <td>{showTime(item.scheduledAt, zone)}</td>
-                    <td className="task-title">{item.title}</td>
-                    <td>{item.categoryName ?? 'Sem categoria'}</td>
+          <div className="fit" ref={fit.area}>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th aria-label="Selecionar" />
+                    <th>Horário</th>
+                    <th>Tarefa</th>
+                    <th>Categoria</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {visible.map((item) => (
+                    <tr key={item.index}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Incluir ${item.title}`}
+                          disabled={Boolean(plan.decision) || action.busy}
+                          checked={selected.includes(item.index)}
+                          onChange={(event) =>
+                            setSelected((current) =>
+                              event.target.checked
+                                ? [...current, item.index]
+                                : current.filter(
+                                    (index) => index !== item.index,
+                                  ),
+                            )
+                          }
+                        />
+                      </td>
+                      <td>{showTime(item.scheduledAt, zone)}</td>
+                      <td className="task-title">{item.title}</td>
+                      <td>{item.categoryName ?? 'Sem categoria'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
+          {total > pageSize && (
+            <div className="pagination">
+              <span>
+                {start + 1}–{start + visible.length} de {total} sugestões
+              </span>
+              <div>
+                <button
+                  disabled={start === 0}
+                  onClick={() => setFirst(Math.max(0, start - pageSize))}
+                >
+                  Anterior
+                </button>
+                <button
+                  disabled={start + pageSize >= total}
+                  onClick={() => setFirst(start + pageSize)}
+                >
+                  Próxima
+                </button>
+              </div>
+            </div>
+          )}
           {plan.decision ? (
             <p role="status">
               {plan.decision === 'ACCEPTED'

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import type { DragEvent } from 'react';
 import { z } from 'zod';
 import { Api, errorText, removed, taskSchema } from './api';
 import type { Category, Task } from './api';
-import { dayBoundary, showTime } from './time';
+import { dayBoundary, showShortTime, showTime } from './time';
 import {
   Confirm,
   ErrorNotice,
@@ -12,7 +13,13 @@ import {
   priorities,
   statuses,
   useAction,
+  useFitRows,
 } from './ui';
+
+type Status = Task['status'];
+const columns: Status[] = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
+/** Tarefas buscadas por vez; o quadro as distribui pelas colunas. */
+const batch = 100;
 import { TaskEditor } from './task-editor';
 import { Reorganization } from './reorganization';
 
@@ -31,7 +38,6 @@ export function Tasks({
   const [revision, setRevision] = useState(0);
   const [offset, setOffset] = useState(0);
   const [filters, setFilters] = useState({
-    status: '',
     priority: '',
     categoryId: '',
     from: '',
@@ -41,7 +47,11 @@ export function Tasks({
   const [detail, setDetail] = useState<Task | null>(null);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const [reorganize, setReorganize] = useState<Task | null>(null);
+  const [pages, setPages] = useState<Partial<Record<Status, number>>>({});
+  const [dragging, setDragging] = useState<Task | null>(null);
+  const [target, setTarget] = useState<Status | null>(null);
   const action = useAction();
+  const fit = useFitRows(112, 104);
   const refresh = () => setRevision((value) => value + 1);
   useEffect(() => {
     let current = true;
@@ -49,10 +59,10 @@ export function Tasks({
     setError('');
     async function load() {
       const params = new URLSearchParams({
-        limit: '50',
+        limit: String(batch),
         offset: String(offset),
       });
-      for (const key of ['status', 'priority', 'categoryId'] as const)
+      for (const key of ['priority', 'categoryId'] as const)
         if (filters[key]) params.set(key, filters[key]);
       if (filters.from) params.set('from', dayBoundary(filters.from, zone));
       if (filters.to) params.set('to', dayBoundary(filters.to, zone, true));
@@ -92,6 +102,21 @@ export function Tasks({
     setDetail(null);
     refresh();
   }
+  async function move(task: Task, status: Status) {
+    if (task.status === status) return;
+    await api.request(`/tasks/${task.id}`, taskSchema, 'PATCH', {
+      version: task.version,
+      status,
+    });
+    refresh();
+  }
+  function drop(event: DragEvent, status: Status) {
+    event.preventDefault();
+    const task = dragging;
+    setDragging(null);
+    setTarget(null);
+    if (task) void action.run(() => move(task, status));
+  }
   return (
     <>
       <header className="page-head">
@@ -105,16 +130,6 @@ export function Tasks({
         </button>
       </header>
       <section aria-label="Filtros" className="filters">
-        <label>
-          Status
-          <select
-            value={filters.status}
-            onChange={(e) => filter('status', e.target.value)}
-          >
-            <option value="">Todos</option>
-            <Options values={statuses} />
-          </select>
-        </label>
         <label>
           Prioridade
           <select
@@ -168,92 +183,135 @@ export function Tasks({
         </button>
       </div>
       <ErrorNotice message={error || action.error} />
-      <section
-        className="table-wrap"
-        aria-label="Lista de tarefas"
-        aria-busy={loading}
-      >
-        {loading ? (
-          <Skeleton label="Carregando tarefas…" rows={6} />
-        ) : error ? (
-          <p className="empty">Não foi possível exibir a lista.</p>
-        ) : tasks.length === 0 ? (
-          <div className="empty">
-            <h2>Nenhuma tarefa encontrada</h2>
-            <p>Crie uma tarefa ou ajuste os filtros.</p>
-          </div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Tarefa</th>
-                <th>Status</th>
-                <th>Prioridade</th>
-                <th>Início</th>
-                <th>Duração</th>
-                <th>
-                  <span className="sr-only">Ações</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.map((task) => (
-                <tr key={task.id}>
-                  <td>
-                    <button
-                      className="task-title"
-                      onClick={() => setDetail(task)}
+      <div className="board" ref={fit.area} aria-busy={loading}>
+        {columns.map((status) => {
+          const cards = tasks.filter((task) => task.status === status);
+          const size = fit.rows || cards.length || 1;
+          const last = Math.max(0, Math.ceil(cards.length / size) - 1);
+          const page = Math.min(pages[status] ?? 0, last);
+          const turn = (to: number) =>
+            setPages((current) => ({ ...current, [status]: to }));
+          return (
+            <section
+              key={status}
+              className={target === status ? 'column target' : 'column'}
+              aria-label={statuses[status]}
+              onDragOver={(event) => {
+                if (!dragging) return;
+                event.preventDefault();
+                setTarget(status);
+              }}
+              onDrop={(event) => drop(event, status)}
+            >
+              <header>
+                <span className={`status ${status.toLowerCase()}`}>
+                  {statuses[status]}
+                </span>
+                <span className="count">{loading ? '–' : cards.length}</span>
+              </header>
+              {loading ? (
+                <Skeleton label="Carregando tarefas…" rows={2} />
+              ) : cards.length === 0 ? (
+                <p className="column-empty">
+                  {error ? 'Não foi possível exibir.' : 'Nenhuma tarefa.'}
+                </p>
+              ) : (
+                <ul>
+                  {cards.slice(page * size, page * size + size).map((task) => (
+                    <li
+                      key={task.id}
+                      className="card"
+                      draggable={!action.busy}
+                      onDragStart={(event) => {
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', task.id);
+                        setDragging(task);
+                      }}
+                      onDragEnd={() => {
+                        setDragging(null);
+                        setTarget(null);
+                      }}
                     >
-                      {task.title}
-                    </button>
-                    <span className="subtext">{category(task.categoryId)}</span>
-                  </td>
-                  <td>
-                    <span className={`status ${task.status.toLowerCase()}`}>
-                      {statuses[task.status]}
-                    </span>
-                  </td>
-                  <td>{priorities[task.priority]}</td>
-                  <td>{showTime(task.scheduledAt, zone)}</td>
-                  <td>{task.durationMinutes} min</td>
-                  <td>
-                    <button
-                      className="quiet"
-                      disabled={action.busy}
-                      aria-label={`${task.status === 'COMPLETED' ? 'Reabrir' : 'Concluir'} ${task.title}`}
-                      onClick={() => void action.run(() => complete(task))}
-                    >
-                      {task.status === 'COMPLETED' ? 'Reabrir' : 'Concluir'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-      <div className="pagination">
-        <span>
-          {tasks.length && !loading
-            ? `${offset + 1}–${offset + tasks.length}`
-            : '0'}{' '}
-          tarefas nesta página
-        </span>
-        <div>
-          <button
-            disabled={loading || offset === 0}
-            onClick={() => setOffset((n) => Math.max(0, n - 50))}
-          >
-            Anterior
-          </button>
-          <button
-            disabled={loading || !!error || tasks.length < 50}
-            onClick={() => setOffset((n) => n + 50)}
-          >
-            Próxima
-          </button>
-        </div>
+                      <button
+                        className="task-title"
+                        onClick={() => setDetail(task)}
+                      >
+                        {task.title}
+                      </button>
+                      <span className="subtext">
+                        {category(task.categoryId)} ·{' '}
+                        {priorities[task.priority]}
+                      </span>
+                      <div className="card-foot">
+                        <span>
+                          {showShortTime(task.scheduledAt, zone)} ·{' '}
+                          {task.durationMinutes} min
+                        </span>
+                        {status !== 'CANCELLED' && (
+                          <button
+                            className="quiet"
+                            disabled={action.busy}
+                            aria-label={`${status === 'COMPLETED' ? 'Reabrir' : 'Concluir'} ${task.title}`}
+                            onClick={() =>
+                              void action.run(() => complete(task))
+                            }
+                          >
+                            {status === 'COMPLETED' ? 'Reabrir' : 'Concluir'}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {last > 0 && (
+                <footer className="column-pages">
+                  <button
+                    className="quiet"
+                    aria-label={`Página anterior de ${statuses[status]}`}
+                    disabled={page === 0}
+                    onClick={() => turn(page - 1)}
+                  >
+                    ‹
+                  </button>
+                  <span>
+                    {page + 1} / {last + 1}
+                  </span>
+                  <button
+                    className="quiet"
+                    aria-label={`Próxima página de ${statuses[status]}`}
+                    disabled={page === last}
+                    onClick={() => turn(page + 1)}
+                  >
+                    ›
+                  </button>
+                </footer>
+              )}
+            </section>
+          );
+        })}
       </div>
+      {(offset > 0 || tasks.length === batch) && (
+        <div className="pagination">
+          <span>
+            Tarefas {offset + 1}–{offset + tasks.length}
+          </span>
+          <div>
+            <button
+              disabled={loading || offset === 0}
+              onClick={() => setOffset((n) => Math.max(0, n - batch))}
+            >
+              Anteriores
+            </button>
+            <button
+              disabled={loading || !!error || tasks.length < batch}
+              onClick={() => setOffset((n) => n + batch)}
+            >
+              Próximas
+            </button>
+          </div>
+        </div>
+      )}
       {editor && (
         <TaskEditor
           api={api}
