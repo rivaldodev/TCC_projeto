@@ -319,3 +319,11 @@ void test('v3 keeps the v2 grammar and tells the model the part of the day of ea
     ['manhã', 'manhã', 'manhã', 'tarde', 'tarde', 'tarde', 'noite', 'noite'],
   );
 });
+
+void test('without free blocks the grammar allows no item and sends no empty enum', () => {
+  const { context } = dayPlan();
+  const input = taskPlanInputV3({ ...context, blocks: [] });
+  const text = JSON.stringify(input.decodingSchema.schema);
+  assert.ok(text.includes('"maxItems":0'));
+  assert.ok(!text.includes('"enum":[]'));
+});
