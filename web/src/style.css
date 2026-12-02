@@ -1053,3 +1053,44 @@ fieldset {
   gap: var(--space-1);
   padding: var(--space-3) var(--space-2);
 }
+
+/* Abas: um trilho afundado; a aba ativa sobe em relevo e leva o ponto em accent. */
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-inset);
+}
+.tabs [role='tab'] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  background: transparent;
+  box-shadow: none;
+  padding: var(--space-1) var(--space-3);
+  border-radius: 16px;
+}
+.tabs [role='tab'] + [role='tab'] {
+  margin-left: 0;
+}
+.tabs [role='tab']::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--shadow-dark);
+}
+.tabs [aria-selected='true'] {
+  box-shadow: var(--shadow-raised);
+}
+.tabs [aria-selected='true']::before {
+  background: var(--accent);
+}
+.fit[hidden] {
+  display: none;
+}
+.fit > .settings-list {
+  margin: 0;
+  padding: var(--space-1);
+}

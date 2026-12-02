@@ -74,19 +74,42 @@ export function Settings({
       current = false;
     };
   }, [api, revision]);
+  const [tab, setTab] = useState<'preferences' | 'categories'>('preferences');
   return (
     <>
       <header className="page-head">
         <div>
+          <p className="eyebrow">Configurações</p>
           <h1>Preferências e categorias</h1>
           <p className="muted">
             Defina as restrições da sua rotina e organize as tarefas.
           </p>
         </div>
       </header>
-      <section>
-        <div className="section-head">
-          <h2>Preferências</h2>
+      <div className="section-head">
+        <div className="tabs" role="tablist" aria-label="Seções">
+          <button
+            role="tab"
+            id="tab-preferences"
+            aria-selected={tab === 'preferences'}
+            aria-controls="panel-preferences"
+            onClick={() => setTab('preferences')}
+          >
+            Preferências
+            <span className="count">{loading ? '–' : preferences.length}</span>
+          </button>
+          <button
+            role="tab"
+            id="tab-categories"
+            aria-selected={tab === 'categories'}
+            aria-controls="panel-categories"
+            onClick={() => setTab('categories')}
+          >
+            Categorias
+            <span className="count">{categories.length}</span>
+          </button>
+        </div>
+        {tab === 'preferences' ? (
           <div>
             <button disabled={loading} onClick={refresh}>
               Atualizar
@@ -98,7 +121,22 @@ export function Settings({
               Nova preferência
             </button>
           </div>
-        </div>
+        ) : (
+          <button
+            className="primary"
+            onClick={() => setCategoryEditor({ value: null })}
+          >
+            Nova categoria
+          </button>
+        )}
+      </div>
+      <section
+        className="fit"
+        role="tabpanel"
+        id="panel-preferences"
+        aria-labelledby="tab-preferences"
+        hidden={tab !== 'preferences'}
+      >
         <p className="hint">
           As preferências são armazenadas. Serão consideradas quando o motor de
           recomendações estiver disponível.
@@ -148,13 +186,13 @@ export function Settings({
           </ul>
         )}
       </section>
-      <section>
-        <div className="section-head">
-          <h2>Categorias</h2>
-          <button onClick={() => setCategoryEditor({ value: null })}>
-            Nova categoria
-          </button>
-        </div>
+      <section
+        className="fit"
+        role="tabpanel"
+        id="panel-categories"
+        aria-labelledby="tab-categories"
+        hidden={tab !== 'categories'}
+      >
         {categories.length === 0 ? (
           <p className="empty">Nenhuma categoria cadastrada.</p>
         ) : (
