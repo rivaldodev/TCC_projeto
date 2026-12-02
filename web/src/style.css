@@ -509,11 +509,16 @@ dialog {
     var(--shadow-card),
     0 24px 64px rgba(44, 44, 44, 0.18);
   padding: var(--space-5);
-  width: min(640px, calc(100% - 24px));
-  max-height: 90dvh;
+  width: min(960px, calc(100% - 48px));
+  max-height: calc(100dvh - 48px);
   overflow: auto;
+  scrollbar-width: thin;
   color: inherit;
   z-index: var(--z-modal);
+}
+/* Confirmações curtas (sem campos nem listas) continuam estreitas. */
+dialog:not(:has(label, dl, ul, ol, h3, h4)) {
+  width: min(520px, calc(100% - 48px));
 }
 dialog[open] {
   animation: enter 200ms ease-out both;
