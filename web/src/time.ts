@@ -41,6 +41,18 @@ export function showTime(value: string | null, zone: string) {
       }).format(new Date(value))
     : 'Não definido';
 }
+/** Data e hora sem o ano, para espaços estreitos como os cards do quadro. */
+export function showShortTime(value: string | null, zone: string) {
+  return value
+    ? new Intl.DateTimeFormat('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: zone,
+      }).format(new Date(value))
+    : 'Sem horário';
+}
 export function minuteTime(value: number) {
   return `${Math.floor(value / 60)
     .toString()

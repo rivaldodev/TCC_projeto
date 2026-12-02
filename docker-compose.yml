@@ -1,8 +1,10 @@
-# Implantação no Coolify: aplicação + Gemma 4 (geração). O LAYA foi removido em
-# 23/11/2026 (DEC-058): a Fase 10 terminou sem integração (DEC-057).
-# Os serviços ficam apenas na rede Docker externa 'coolify'; não publicam portas.
+# Implantação no Coolify de um Samsung Galaxy S21 Ultra (branch feat/s21-ultra, DEC-064):
+# somente a aplicação. O llama.cpp com o Gemma 4 roda fora do Coolify, na rede
+# 'coolify', com o alias 'gemma4_tcc' (README, seção "Implantar no Coolify").
+# O serviço fica apenas na rede Docker externa 'coolify'; não publica portas.
 # A aplicação alcança o llama.cpp pela rede interna, sem o proxy HTTPS que encerrava
-# conexões longas (dev.md, 27/10/2026). PostgreSQL, Redis e RabbitMQ continuam externos.
+# conexões longas (dev.md, 27/10/2026). PostgreSQL, Redis e RabbitMQ continuam externos:
+# são recursos próprios do Coolify do aparelho.
 services:
   # Nomes em minúsculas: o Coolify deriva deles a tag da imagem construída, e o
   # cliente HTTP envia o hostname em minúsculas ao resolver o DNS interno.
@@ -53,45 +55,6 @@ services:
       - '3000'
     networks:
       - coolify
-
-  gemma4_tcc:
-    image: ubuntu:24.04
-    restart: unless-stopped
-    init: true
-    environment:
-      DEBIAN_FRONTEND: noninteractive
-      LLAMA_CACHE: /models
-      LD_LIBRARY_PATH: /llama-bin
-      OPENBLAS_NUM_THREADS: '16'
-      OMP_NUM_THREADS: '16'
-    volumes:
-      - /root/llama.cpp/build/bin:/llama-bin:ro
-      - gemma4-models:/models
-    expose:
-      - '8080'
-    networks:
-      - coolify
-    command:
-      - /bin/bash
-      - -lc
-      - >-
-        apt-get update &&
-        apt-get install -y --no-install-recommends
-        ca-certificates curl libopenblas-dev libssl-dev libgomp1 &&
-        rm -rf /var/lib/apt/lists/* &&
-        exec /llama-bin/llama-server
-        --hf-repo ggml-org/gemma-4-26B-A4B-it-GGUF:Q4_0
-        --alias gemma4
-        --host 0.0.0.0
-        --port 8080
-        --threads 16
-        --threads-batch 24
-        --ctx-size 16384
-        --parallel 1
-        --reasoning off
-
-volumes:
-  gemma4-models:
 
 networks:
   coolify:
