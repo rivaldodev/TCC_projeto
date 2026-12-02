@@ -46,6 +46,21 @@ export function ErrorNotice({ message }: { message: string }) {
     </p>
   ) : null;
 }
+/** Marcador de carregamento: linhas com brilho no lugar do conteúdo que vai chegar. */
+export function Skeleton({ label, rows }: { label: string; rows: number }) {
+  return (
+    <div className="skeleton" role="status">
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: rows }, (_, row) => (
+        <div key={row} className="skeleton-row" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+      ))}
+    </div>
+  );
+}
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

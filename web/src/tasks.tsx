@@ -7,6 +7,7 @@ import {
   Confirm,
   ErrorNotice,
   Modal,
+  Skeleton,
   Options,
   priorities,
   statuses,
@@ -173,9 +174,7 @@ export function Tasks({
         aria-busy={loading}
       >
         {loading ? (
-          <p className="empty" role="status">
-            Carregando tarefas…
-          </p>
+          <Skeleton label="Carregando tarefas…" rows={6} />
         ) : error ? (
           <p className="empty">Não foi possível exibir a lista.</p>
         ) : tasks.length === 0 ? (

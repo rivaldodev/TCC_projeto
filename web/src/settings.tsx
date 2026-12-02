@@ -8,7 +8,14 @@ import {
   removed,
 } from './api';
 import type { Category, Preference } from './api';
-import { Confirm, ErrorNotice, Modal, preferenceTypes, useAction } from './ui';
+import {
+  Confirm,
+  ErrorNotice,
+  Modal,
+  Skeleton,
+  preferenceTypes,
+  useAction,
+} from './ui';
 import { PreferenceEditor } from './preference-editor';
 import { minuteTime } from './time';
 
@@ -98,7 +105,7 @@ export function Settings({
         </p>
         <ErrorNotice message={error} />
         {loading ? (
-          <p role="status">Carregando preferências…</p>
+          <Skeleton label="Carregando preferências…" rows={3} />
         ) : error ? (
           <p>Não foi possível carregar as preferências.</p>
         ) : preferences.length === 0 ? (
